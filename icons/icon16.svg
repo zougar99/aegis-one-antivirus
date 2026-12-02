@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" role="img" aria-label="Aegis One">
+  <defs>
+    <linearGradient id="s" x1="2" y1="1" x2="14" y2="15" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6effe8"/>
+      <stop offset="0.5" stop-color="#1fcfb5"/>
+      <stop offset="1" stop-color="#04796c"/>
+    </linearGradient>
+  </defs>
+  <rect width="16" height="16" rx="4" fill="#06090f"/>
+  <path fill="url(#s)" d="M8 2.2L3.35 4.15v4.4c0 2.3 1.65 4.45 4.65 5.45 3-1 4.65-3.15 4.65-5.45V4.15L8 2.2Z"/>
+  <path fill="none" stroke="#f4fffd" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round" d="M5.35 7.9l1.55 1.55 3.75-3.75"/>
+</svg>

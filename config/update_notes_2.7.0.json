@@ -1,0 +1,16 @@
+{
+  "version": "2.7.0",
+  "build_date": "2026-03-10",
+  "highlights": [
+    "Anti-Tamper Guard added with signed baseline integrity checks",
+    "Launch is blocked if core files are modified unexpectedly",
+    "Telegram alert is sent automatically when tamper is detected"
+  ],
+  "new_tools": [
+    "anti_tamper_guard.py",
+    "INIT_ANTI_TAMPER.bat"
+  ],
+  "runtime_changes": [
+    "run.bat now verifies anti-tamper status before license/startup checks"
+  ]
+}

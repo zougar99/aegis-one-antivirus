@@ -1,0 +1,20 @@
+{
+  "generated_at": "2026-03-10T18:25:18.795459",
+  "state": {
+    "armed": true,
+    "remaining_boots": 1,
+    "passes_per_boot": 1,
+    "interval_sec": 15,
+    "armed_at": "2026-03-10T18:25:17.281307",
+    "last_run": "2026-03-10T18:25:18.794201"
+  },
+  "runs": [
+    {
+      "pass": 1,
+      "removed_paths": [],
+      "registry_removed": [],
+      "processes_killed": [],
+      "errors": []
+    }
+  ]
+}

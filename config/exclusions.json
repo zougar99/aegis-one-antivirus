@@ -1,0 +1,19 @@
+{
+  "files": [
+    {
+      "path": "C:\\Windows\\System32\\calc.exe",
+      "reason": "System file",
+      "added": "2026-04-02T15:07:21.250344"
+    }
+  ],
+  "folders": [],
+  "extensions": [],
+  "hashes": [],
+  "processes": [],
+  "patterns": [],
+  "metadata": {
+    "created": "2026-04-02T15:07:21.250041",
+    "modified": "2026-04-02T15:07:21.250351",
+    "version": "1.0"
+  }
+}

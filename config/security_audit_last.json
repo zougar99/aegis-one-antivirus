@@ -1,0 +1,17 @@
+{
+  "success": true,
+  "actions": [],
+  "audit": {
+    "security_score": 100,
+    "findings": [],
+    "defender_status": {
+      "realtime": true,
+      "antispyware": true,
+      "antivirus": true
+    },
+    "startup_hits": [],
+    "hosts_hits": [],
+    "errors": []
+  },
+  "errors": []
+}

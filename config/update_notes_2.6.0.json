@@ -1,0 +1,18 @@
+{
+  "version": "2.6.0",
+  "build_date": "2026-03-10",
+  "highlights": [
+    "Boot Guard anti-persistence protection added",
+    "Automatic startup cleanup cycles for multiple boots",
+    "Improved response for recurring malware reinfection cases"
+  ],
+  "new_tools": [
+    "boot_guard.py",
+    "ARM_BOOT_GUARD.bat"
+  ],
+  "usage": {
+    "arm": "python boot_guard.py --arm --boots 3 --passes 3 --interval 90",
+    "disarm": "python boot_guard.py --disarm",
+    "startup_report": "config/boot_guard_last.json"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "notes": "Copie ce fichier vers install_policy.json pour activer la politique. Sans fichier = mode développeur (souple).",
+  "allow_no_license_install": false,
+  "comments": {
+    "allow_no_license_install": "Si false: py -3 install.py --no-license est refusé — le client doit une clé ou Telegram. Override dev: variable AEGIS_ONE_FORCE_ALLOW_NO_LICENSE=1"
+  }
+}

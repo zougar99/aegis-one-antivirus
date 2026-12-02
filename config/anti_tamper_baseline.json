@@ -1,0 +1,21 @@
+{
+  "payload": {
+    "created_at": "2026-04-15T13:15:33.176368",
+    "file_count": 12,
+    "hashes": {
+      "run.bat": "9344bc33f7b5520b2b735616873d548c253db05e0c7fac96d220e9a2f2c455ba",
+      "install.py": "a3c18c808e60873a54e0b225cccc9170c641e146bca00487b39ae707d1124b9e",
+      "license_manager.py": "20997c408458fffcd9a0a807acab61e8d6bc62911124be93902566d3fd33da37",
+      "telegram_bot_integration.py": "fb2c6d7e746aaab9346b4f08144d2490105fee0285a9194ab602b818d3abef10",
+      "emergency_malware_cleanup.py": "c14e434259f1775692b468259b090b189eb4a3482a2efff1b63c52269e9338d4",
+      "boot_guard.py": "90eb458b84bce97f388e84255cb76ebe9b588b8d337459d763defca23e5cad55",
+      "anti_tamper_guard.py": "dcc00258cf49b87e817c88081e460dd9384f5795f7e2eb1ac9bf7e30477cb59f",
+      "update_manager.py": "c2e1e198ac2cd59ee54ae4e01827c71f2d29b77102b8d1d0793b92aad502e0a3",
+      "settings_panel.py": "ae9cfd467a42c40725a99e791ba39107f87c57af72fc6e0a62d9ce61d87350b2",
+      "antivirus_engine.py": "e1a7ef038f071ebb88b63ed35a453d6a41df6bcf728480deaee6b85d6f9c7e1d",
+      "realtime_monitor.py": "ad76fb2451603b5e186a09b7785090caac976a62257a16a794b1b6b059e0f24b",
+      "scan_orchestrator.py": "7893de5142f5e140fecbe2398b5dd88a7f043f61f956b0692122bc1efd19ebb1"
+    }
+  },
+  "sig": "266c8203c66ae7a9727be5364b44d5a8b2de64e129a2a45c8101f3f8faa29807"
+}

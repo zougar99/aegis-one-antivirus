@@ -1,0 +1,286 @@
+{
+  "created_at": "2026-12-02T19:34:52.025745",
+  "count": 35,
+  "items": [
+    {
+      "original": "advanced_ai_detection.py",
+      "moved_to": "legacy_corrupted/advanced_ai_detection.py",
+      "size": 25203,
+      "sha256": "26c322c00bafad6f8f012cefc1efb4c4ecdfde97a50c67cbac7952d42bc95ebe",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:51.959124"
+    },
+    {
+      "original": "advanced_security_tools.py",
+      "moved_to": "legacy_corrupted/advanced_security_tools.py",
+      "size": 37647,
+      "sha256": "1910c582661323f5098ff4ac17c801b74938d6c7c284876c96902b05efd0767d",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:51.961065"
+    },
+    {
+      "original": "advanced_threat_protection.py",
+      "moved_to": "legacy_corrupted/advanced_threat_protection.py",
+      "size": 34728,
+      "sha256": "4fd21e189fd14fd6eddb956546f61cd0fa5aa43916d53936cc606002c0de5ec6",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:51.962960"
+    },
+    {
+      "original": "ai_risk_engine.py",
+      "moved_to": "legacy_corrupted/ai_risk_engine.py",
+      "size": 16367,
+      "sha256": "5c6ac4835b25e49091b5b4c828ffb621c9a93acc28e53d04b38e23aa2ab23143",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:51.964573"
+    },
+    {
+      "original": "anti_tamper_guard.py",
+      "moved_to": "legacy_corrupted/anti_tamper_guard.py",
+      "size": 6215,
+      "sha256": "531d44c79a16034bdb61f9372224302cf89da748f88d422d20accdaed48bacd0",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:51.966551"
+    },
+    {
+      "original": "background_service.py",
+      "moved_to": "legacy_corrupted/background_service.py",
+      "size": 33110,
+      "sha256": "44263a955b084a35e0cf23e1ac059229265a3662b7f946393c803b70c35c438b",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:51.969375"
+    },
+    {
+      "original": "boot_guard.py",
+      "moved_to": "legacy_corrupted/boot_guard.py",
+      "size": 5601,
+      "sha256": "5fd5edd63171a27ca1d38f756e59c565eef8f1170a4fcd9eeba387c7cad31ba9",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:51.971291"
+    },
+    {
+      "original": "build.py",
+      "moved_to": "legacy_corrupted/build.py",
+      "size": 6609,
+      "sha256": "464339bd5626d80426e965be3206f4469b063181899d8d415c20ae421b6cb9e6",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:51.973110"
+    },
+    {
+      "original": "complete_security_suite.py",
+      "moved_to": "legacy_corrupted/complete_security_suite.py",
+      "size": 56283,
+      "sha256": "7a5b00aec97cd7a95644b1d7805e0bd4a451e477bda29ed3de737ffa51e975a9",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:51.975069"
+    },
+    {
+      "original": "custom_notification.py",
+      "moved_to": "legacy_corrupted/custom_notification.py",
+      "size": 25141,
+      "sha256": "6ee9fbaa1bcb1899284765efc1a4e59656325ef2657384999782b3a7aef6aa49",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:51.977107"
+    },
+    {
+      "original": "deep_learning_engine.py",
+      "moved_to": "legacy_corrupted/deep_learning_engine.py",
+      "size": 36931,
+      "sha256": "e34308fb053a4e467b4e03a609bfcef826abb62bda8893d8d5c404edb31c1e80",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:51.979118"
+    },
+    {
+      "original": "emergency_malware_cleanup.py",
+      "moved_to": "legacy_corrupted/emergency_malware_cleanup.py",
+      "size": 7572,
+      "sha256": "b47592a8dca517c93ec8a915859a3e901ec6b9286ed0d2fd39d34679caaa4889",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:51.981018"
+    },
+    {
+      "original": "encrypted_script_detector.py",
+      "moved_to": "legacy_corrupted/encrypted_script_detector.py",
+      "size": 29613,
+      "sha256": "3190b62a7108260fe88dfe010a54b8502b727287a6911b84af31b0125906652f",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:51.982616"
+    },
+    {
+      "original": "enhanced_feature_extractor.py",
+      "moved_to": "legacy_corrupted/enhanced_feature_extractor.py",
+      "size": 34024,
+      "sha256": "3a04d544a101a0c86b9fc1d2cf8b1b687b27895ce149b9cbc7b9e88ac23c55cb",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:51.984881"
+    },
+    {
+      "original": "exclusions_manager.py",
+      "moved_to": "legacy_corrupted/exclusions_manager.py",
+      "size": 24308,
+      "sha256": "ae324fba00339fb59d3acf479f4d766c7dd7b07a72ebf6d93018a26406dbff1f",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:51.987012"
+    },
+    {
+      "original": "extra_security_tools.py",
+      "moved_to": "legacy_corrupted/extra_security_tools.py",
+      "size": 34472,
+      "sha256": "e87ff52eb72d7ef8ca858d5fc2b653280aa58fb05143823f3ba0ad8c69362ce7",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:51.988622"
+    },
+    {
+      "original": "feature_extractor.py",
+      "moved_to": "legacy_corrupted/feature_extractor.py",
+      "size": 21168,
+      "sha256": "52b24455b38c7b49f44b895937edb92171b2f2d284e792a6bcc5acec2236fa86",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:51.990210"
+    },
+    {
+      "original": "force_delete.py",
+      "moved_to": "legacy_corrupted/force_delete.py",
+      "size": 39677,
+      "sha256": "31eaeb7fb255a2f7f06de14e728c487dc84d64bbca9c9fef226ebfa7df03cd5f",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:51.992139"
+    },
+    {
+      "original": "incident_response_tools.py",
+      "moved_to": "legacy_corrupted/incident_response_tools.py",
+      "size": 4778,
+      "sha256": "e2845e0139e99cca2149dd51cc21591043785ab9e9b050936479d98b307e7954",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:51.993635"
+    },
+    {
+      "original": "install.py",
+      "moved_to": "legacy_corrupted/install.py",
+      "size": 26711,
+      "sha256": "482df615f483c57306c37225e2da6699bdbde65d500b055f55b8284359780c11",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:51.995175"
+    },
+    {
+      "original": "license_admin.py",
+      "moved_to": "legacy_corrupted/license_admin.py",
+      "size": 2205,
+      "sha256": "32a716308a3cfdfe522cfc1e592b8a7c66bdfb1b9704ce66da8c8293a18b9f34",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:51.996662"
+    },
+    {
+      "original": "license_manager.py",
+      "moved_to": "legacy_corrupted/license_manager.py",
+      "size": 23916,
+      "sha256": "61843e45c9f354daeca54c3e0ec59c85ad2e5997180a8358788a6cdcc6bfd036",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:51.998258"
+    },
+    {
+      "original": "maximum_protection.py",
+      "moved_to": "legacy_corrupted/maximum_protection.py",
+      "size": 42599,
+      "sha256": "b76744f436213b35bbae37abb72659a11c951ebbb0df9e19a85e9a101b619e0b",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:52.000720"
+    },
+    {
+      "original": "mega_security_tools.py",
+      "moved_to": "legacy_corrupted/mega_security_tools.py",
+      "size": 47144,
+      "sha256": "debd290d04cb36a1de4e246231989418b81150bd7c63d65dee0b3d87edbc67b9",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:52.003313"
+    },
+    {
+      "original": "pro_security_tools.py",
+      "moved_to": "legacy_corrupted/pro_security_tools.py",
+      "size": 33447,
+      "sha256": "24cb1e527939ff0c3f0b05143e1e837e690fb521d1f5b6eda9eb7acdbfa1a5fe",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:52.005243"
+    },
+    {
+      "original": "sandbox_analyzer.py",
+      "moved_to": "legacy_corrupted/sandbox_analyzer.py",
+      "size": 33973,
+      "sha256": "08d95ea226f3467fb71d2b2cb9e075bce5720c4b98b57a48ba0d974183c340d2",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:52.007750"
+    },
+    {
+      "original": "scan_performance_optimizer.py",
+      "moved_to": "legacy_corrupted/scan_performance_optimizer.py",
+      "size": 25193,
+      "sha256": "7130efbfded40de2ef5b4aeca044cc4d2ba777e5fbe262c17b1b7bf20ea37be1",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:52.009572"
+    },
+    {
+      "original": "scheduled_scanner.py",
+      "moved_to": "legacy_corrupted/scheduled_scanner.py",
+      "size": 22065,
+      "sha256": "a98e603d42f681ea45ffff675bfd33be65deb276739aa71635be075fee248b47",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:52.011284"
+    },
+    {
+      "original": "security_hardening_tools.py",
+      "moved_to": "legacy_corrupted/security_hardening_tools.py",
+      "size": 17708,
+      "sha256": "a310ccfe5ebf5bc27b57fa3d79e4b2fefbc1183374b190e25b3937cd84b6ab89",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:52.012999"
+    },
+    {
+      "original": "telegram_bot_integration.py",
+      "moved_to": "legacy_corrupted/telegram_bot_integration.py",
+      "size": 7093,
+      "sha256": "6d7ad66434d145c4f5bf5cb106b87faee6a9f102ef787a865b60bfcc15a5a9b3",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:52.015522"
+    },
+    {
+      "original": "ultimate_security.py",
+      "moved_to": "legacy_corrupted/ultimate_security.py",
+      "size": 51874,
+      "sha256": "e95d48424d108c90fd38ea88e73fe227ee0e7c2f4e233d81ecad021e080eb221",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:52.017977"
+    },
+    {
+      "original": "update_manager.py",
+      "moved_to": "legacy_corrupted/update_manager.py",
+      "size": 20437,
+      "sha256": "42f6b021ca426abf32621c682ccfcdaba99ef96feb7702567f632708f46fef01",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:52.019740"
+    },
+    {
+      "original": "usb_scanner.py",
+      "moved_to": "legacy_corrupted/usb_scanner.py",
+      "size": 18785,
+      "sha256": "a63d2a6ed5e9392812dd4e4b95b4c1641a3683e1649fae33a149b77c6c3ec157",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:52.021343"
+    },
+    {
+      "original": "virustotal_scanner.py",
+      "moved_to": "legacy_corrupted/virustotal_scanner.py",
+      "size": 28197,
+      "sha256": "81b005d8369f161e02ca2524a5082d825594ac0e0328dd49c55beaf340176c55",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:52.023133"
+    },
+    {
+      "original": "tools/render_brand_icons.py",
+      "moved_to": "legacy_corrupted/tools__render_brand_icons.py",
+      "size": 3330,
+      "sha256": "43953a3186fb78377e175adf3b697ff7bf1cf19a4259abac72f0998a57ae52aa",
+      "reason": "corrupted_0xFF",
+      "detected_at": "2026-12-02T19:34:52.025158"
+    }
+  ]
+}

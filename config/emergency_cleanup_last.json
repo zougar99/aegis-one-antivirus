@@ -1,0 +1,14 @@
+{
+  "generated_at": "2026-03-10T18:25:18.793156",
+  "processes_killed": [],
+  "registry_removed": [],
+  "removed_paths": [],
+  "actions": [],
+  "errors": [],
+  "next_steps": [
+    "Restart PC in Safe Mode and run this cleanup again",
+    "Run Malwarebytes and quarantine all detections",
+    "Change important passwords after cleanup",
+    "Keep Microsoft Defender and Malwarebytes real-time protection enabled"
+  ]
+}

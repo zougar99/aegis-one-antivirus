@@ -1,0 +1,19 @@
+# Aegis One Antivirus - Dependencies
+# Project: Antivirus-AI-Scanner
+# Description: Windows antivirus/anti-malware suite
+
+# Core dependencies
+psutil>=5.9.0         # System resource monitoring (CPU, RAM, network)
+tkinter              # GUI toolkit (included with Python on Windows)
+
+# AI/ML dependencies (optional, for AI features)
+tensorflow>=2.15.0    # Deep learning model support
+torch>=2.1.0         # PyTorch for ML models
+scikit-learn>=1.3.0  # Machine learning utilities
+
+# Optional integrations
+virustotal-api>=2.3.0  # VirusTotal API integration
+clamav-python>=1.15.0  # ClamAV integration
+
+# Build/install tools
+pyinstaller>=6.0.0    # For creating executables

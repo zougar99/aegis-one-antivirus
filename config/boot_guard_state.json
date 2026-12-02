@@ -1,0 +1,8 @@
+{
+  "armed": true,
+  "remaining_boots": 3,
+  "passes_per_boot": 3,
+  "interval_sec": 90,
+  "armed_at": "2026-04-02T15:00:59.818023",
+  "last_run": null
+}

@@ -1,0 +1,11 @@
+{
+  "hwids": {
+    "286de03f4b9eb6bec4a80375b3e7be8a7a90de5398f1d3a9958f8920b8a0d1f7": {
+      "active": false,
+      "reason": "too many invalid activation attempts",
+      "attempted_key": "1",
+      "timestamp": "2026-03-23T14:25:25Z",
+      "removed_at": "2026-03-23T14:25:36Z"
+    }
+  }
+}

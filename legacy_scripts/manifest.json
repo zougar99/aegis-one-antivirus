@@ -1,0 +1,62 @@
+{
+  "created_at": "2026-12-02T19:34:52.042632",
+  "count": 14,
+  "items": [
+    {
+      "original": "ADVANCED_SECURE_PC_NOW.bat",
+      "moved_to": "legacy_scripts/ADVANCED_SECURE_PC_NOW.bat"
+    },
+    {
+      "original": "ARM_BOOT_GUARD.bat",
+      "moved_to": "legacy_scripts/ARM_BOOT_GUARD.bat"
+    },
+    {
+      "original": "EMERGENCY_CLEANUP_NOW.bat",
+      "moved_to": "legacy_scripts/EMERGENCY_CLEANUP_NOW.bat"
+    },
+    {
+      "original": "FORCE_OPEN_APP.bat",
+      "moved_to": "legacy_scripts/FORCE_OPEN_APP.bat"
+    },
+    {
+      "original": "INCIDENT_RESPONSE_NOW.bat",
+      "moved_to": "legacy_scripts/INCIDENT_RESPONSE_NOW.bat"
+    },
+    {
+      "original": "INIT_ANTI_TAMPER.bat",
+      "moved_to": "legacy_scripts/INIT_ANTI_TAMPER.bat"
+    },
+    {
+      "original": "INSTALL_DEPENDENCIES.bat",
+      "moved_to": "legacy_scripts/INSTALL_DEPENDENCIES.bat"
+    },
+    {
+      "original": "INSTALL_SERVICE.bat",
+      "moved_to": "legacy_scripts/INSTALL_SERVICE.bat"
+    },
+    {
+      "original": "LICENSE_ACTIVATE.bat",
+      "moved_to": "legacy_scripts/LICENSE_ACTIVATE.bat"
+    },
+    {
+      "original": "SECURE_PC_NOW.bat",
+      "moved_to": "legacy_scripts/SECURE_PC_NOW.bat"
+    },
+    {
+      "original": "run.bat",
+      "moved_to": "legacy_scripts/run.bat"
+    },
+    {
+      "original": "config.py.fixed",
+      "moved_to": "legacy_scripts/config.py.fixed"
+    },
+    {
+      "original": "MASTER_ANTIVIRUS.py.clean",
+      "moved_to": "legacy_scripts/MASTER_ANTIVIRUS.py.clean"
+    },
+    {
+      "original": "MASTER_ANTIVIRUS.py.fixed",
+      "moved_to": "legacy_scripts/MASTER_ANTIVIRUS.py.fixed"
+    }
+  ]
+}
