@@ -1,0 +1,17 @@
+# Design tokens - Aegis One Premium Dark Cybersecurity
+BG = "#0B111B"
+SIDEBAR = "#101A27"
+CARD = "#162231"
+ELEVATED = "#1B2A3A"
+ACCENT = "#2DD4BF"
+ACCENT2 = "#38BDF8"
+SUCCESS = "#22C55E"
+WARNING = "#F59E0B"
+DANGER = "#EF4444"
+TEXT = "#F1F5F9"
+TEXT2 = "#94A3B8"
+BORDER = "#263648"
+
+FONT_FAMILY = "Segoe UI"
+RADIUS = 10
+SPACING = 12
