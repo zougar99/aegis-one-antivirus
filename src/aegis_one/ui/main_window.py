@@ -2,9 +2,14 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
 
 from .navigation.sidebar import NavEntry, Sidebar
+from .pages.notifications import NotificationsPage
 from .pages.overview import OverviewPage
 from .pages.placeholder import PlaceholderPage
+from .pages.quarantine import QuarantinePage
+from .pages.reports import ReportsPage
 from .pages.scan_center import ScanCenterPage
+from .pages.settings_page import SettingsPage
+from .pages.threats import ThreatsPage
 from .theme import tokens as T
 from .theme.qss import APP_QSS
 
@@ -87,25 +92,16 @@ class MainWindow(QMainWindow):
             "It is not kernel/EDR/full endpoint protection. Controls and live status wiring will be expanded incrementally."
         ))
         add("scan", ScanCenterPage())
-        add("threats", PlaceholderPage(
-            "Threat Detection",
-            "Partial / Coming Soon",
-            "Threat findings are stored in SQLite by the backend. A full detection view with evidence, filters, and actions will be wired in a next increment."
-        ))
-        add("quarantine", PlaceholderPage(
-            "Quarantine",
-            "Partial",
-            "Hardened quarantine backend exists (SHA256 before/after, metadata, confirm restore/delete, audit events). "
-            "PySide6 quarantine table and actions will be connected to QuarantineManager next."
-        ))
+        add("threats", ThreatsPage())
+        add("quarantine", QuarantinePage())
         add("firewall", PlaceholderPage("Firewall", "Coming Soon", "No firewall/WFP integration is implemented. This feature will remain unavailable until a real backend exists."))
         add("network", PlaceholderPage("Network Security", "Coming Soon", "No network blocking/reputation enforcement backend is implemented. Read-only visibility may be added later."))
         add("privacy", PlaceholderPage("Privacy Protection", "Coming Soon", "Privacy controls require consent flows, retention cleanup, and secure settings integration. No third-party upload without explicit opt-in."))
         add("health", PlaceholderPage("System Health", "Coming Soon", "System metrics collection exists partially in legacy UI. PySide6 charts and async collectors are planned."))
         add("scheduled", PlaceholderPage("Scheduled Scans", "Coming Soon", "Scheduler backend is not implemented. No fake schedules will be shown."))
-        add("reports", PlaceholderPage("Reports & History", "Partial / Coming Soon", "Scan/threat history exists in SQLite. Export/report UI will be added incrementally."))
-        add("notifications", PlaceholderPage("Notifications", "Partial / Coming Soon", "Events are stored in SQLite. Notification center UI, rules, and quiet hours are planned."))
-        add("settings", PlaceholderPage("Settings", "Partial / Coming Soon", "Config service exists (load/save/validate). Full settings sections and safe persistence UI will be wired next."))
+        add("reports", ReportsPage())
+        add("notifications", NotificationsPage())
+        add("settings", SettingsPage())
         add("about", PlaceholderPage(
             "About Aegis One",
             "Baseline / Honest status",

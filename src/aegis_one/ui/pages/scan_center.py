@@ -1,17 +1,54 @@
+import json
 import os
-from PySide6.QtCore import QThread
-from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QPushButton, QTextEdit, QVBoxLayout, QWidget
+import time
+
+from PySide6.QtCore import Qt, QThread, QTimer, Signal
+from PySide6.QtWidgets import (
+    QFileDialog, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QProgressBar,
+    QPushButton, QTextEdit, QVBoxLayout, QWidget
+)
 
 from ..components.common import make_card
 from ..theme import tokens as T
-from ..workers.scan_worker import ScanWorker
+
+
+class ScanWorker(QThread):
+    progress = Signal(str)
+    finished_ok = Signal(dict)
+    failed = Signal(str)
+
+    def __init__(self, target: str, mode: str):
+        super().__init__()
+        self.target = target
+        self.mode = mode  # file|folder
+
+    def run(self):
+        try:
+            from scan_orchestrator import ScanOrchestrator
+            orch = ScanOrchestrator()
+            self.progress.emit(f"Scanning: {self.target}")
+            if self.mode == "file":
+                res = orch.scan_file(self.target)
+            else:
+                if hasattr(orch, "scan_folder"):
+                    res = orch.scan_folder(self.target)
+                else:
+                    res = {"status": "unsupported", "message": "Folder scan not available in current orchestrator", "target": self.target}
+            if not isinstance(res, dict):
+                res = {"result": res}
+            self.finished_ok.emit(res)
+        except Exception as e:
+            self.failed.emit(str(e))
 
 
 class ScanCenterPage(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._thread = None
         self._worker = None
+        self._start_ts = None
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._tick)
+
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 24, 24, 24)
         root.setSpacing(16)
@@ -19,77 +56,158 @@ class ScanCenterPage(QWidget):
         h.setObjectName("H1")
         root.addWidget(h)
 
-        card, lay = make_card()
-        lay.addWidget(QLabel("Scan Actions"))
+        # Modes
+        mode_card, ml = make_card()
+        ml.addWidget(QLabel("Scan Modes"))
         row = QHBoxLayout()
-        self.file_btn = QPushButton("Scan File")
-        self.file_btn.setObjectName("Primary")
-        self.folder_btn = QPushButton("Scan Folder")
-        self.quick_btn = QPushButton("Quick Scan (Downloads)")
-        row.addWidget(self.file_btn)
-        row.addWidget(self.folder_btn)
-        row.addWidget(self.quick_btn)
+        self.quick_btn = QPushButton("Quick Scan")
+        self.quick_btn.setObjectName("Primary")
+        self.full_btn = QPushButton("Full System Scan")
+        self.custom_file_btn = QPushButton("Custom Scan: File")
+        self.custom_folder_btn = QPushButton("Custom Scan: Folder")
+        for b in [self.quick_btn, self.full_btn, self.custom_file_btn, self.custom_folder_btn]:
+            row.addWidget(b)
         row.addStretch(1)
-        lay.addLayout(row)
-        self.status = QLabel("Idle. Backend: existing ScanOrchestrator (baseline).")
-        self.status.setObjectName("Muted")
-        self.status.setWordWrap(True)
-        lay.addWidget(self.status)
-        root.addWidget(card)
+        ml.addLayout(row)
+        note = QLabel("Scans run asynchronously via backend orchestrator. Progress percentage is not fabricated; backend does not provide granular progress callbacks.")
+        note.setObjectName("Muted")
+        note.setWordWrap(True)
+        ml.addWidget(note)
+        root.addWidget(mode_card)
 
-        out_card, ol = make_card()
-        ol.addWidget(QLabel("Result"))
-        self.output = QTextEdit()
-        self.output.setReadOnly(True)
-        self.output.setMinimumHeight(280)
-        ol.addWidget(self.output)
-        root.addWidget(out_card)
+        # Live status
+        live_card, ll = make_card()
+        ll.addWidget(QLabel("Live Scan Status"))
+        grid = QGridLayout()
+        self.stage_lbl = QLabel("Stage: Idle")
+        self.file_lbl = QLabel("Current target: -")
+        self.elapsed_lbl = QLabel("Elapsed: 0s")
+        self.scanned_lbl = QLabel("Files scanned: -")
+        self.threats_lbl = QLabel("Threats detected: -")
+        self.stage_lbl.setObjectName("Muted")
+        for w in [self.file_lbl, self.elapsed_lbl, self.scanned_lbl, self.threats_lbl]:
+            w.setObjectName("Muted")
+            w.setWordWrap(True)
+        grid.addWidget(self.stage_lbl, 0, 0)
+        grid.addWidget(self.elapsed_lbl, 0, 1)
+        grid.addWidget(self.file_lbl, 1, 0, 1, 2)
+        grid.addWidget(self.scanned_lbl, 2, 0)
+        grid.addWidget(self.threats_lbl, 2, 1)
+        ll.addLayout(grid)
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 0)  # indeterminate while running
+        self.bar.setVisible(False)
+        ll.addWidget(self.bar)
+        ctrl = QHBoxLayout()
+        self.cancel_btn = QPushButton("Cancel Scan")
+        self.cancel_btn.setEnabled(False)
+        self.cancel_btn.setToolTip("Cancellation not supported by current backend orchestrator")
+        ctrl.addWidget(self.cancel_btn)
+        ctrl.addStretch(1)
+        ll.addLayout(ctrl)
+        root.addWidget(live_card)
+
+        # Results
+        res_card, rl = make_card()
+        rl.addWidget(QLabel("Scan Results / Detailed Report"))
+        self.results = QTextEdit()
+        self.results.setReadOnly(True)
+        self.results.setMinimumHeight(260)
+        rl.addWidget(self.results)
+        root.addWidget(res_card)
         root.addStretch(1)
 
-        self.file_btn.clicked.connect(self.scan_file)
-        self.folder_btn.clicked.connect(self.scan_folder)
         self.quick_btn.clicked.connect(self.quick_scan)
+        self.full_btn.clicked.connect(self.full_scan)
+        self.custom_file_btn.clicked.connect(self.custom_file_scan)
+        self.custom_folder_btn.clicked.connect(self.custom_folder_scan)
 
-    def _start_scan(self, target, scan_type="file"):
-        if not target:
+    def _set_running(self, running: bool, target: str = "-"):
+        self.bar.setVisible(running)
+        self.bar.setRange(0, 0 if running else 1)
+        for b in [self.quick_btn, self.full_btn, self.custom_file_btn, self.custom_folder_btn]:
+            b.setEnabled(not running)
+        self.cancel_btn.setEnabled(False)  # honest: backend has no cancel
+        if running:
+            self._start_ts = time.time()
+            self.stage_lbl.setText("Stage: Scanning (backend running)")
+            self.file_lbl.setText(f"Current target: {target}")
+            self.scanned_lbl.setText("Files scanned: pending backend result")
+            self.threats_lbl.setText("Threats detected: pending backend result")
+            self._timer.start(500)
+        else:
+            self._timer.stop()
+
+    def _tick(self):
+        if self._start_ts:
+            self.elapsed_lbl.setText(f"Elapsed: {int(time.time() - self._start_ts)}s")
+
+    def _start(self, target: str, mode: str, label: str):
+        if not target or not os.path.exists(target):
+            QMessageBox.warning(self, "Aegis One", f"Target not found:\n{target}")
             return
-        if self._thread and self._thread.isRunning():
-            self.status.setText("Scan already running...")
+        if self._worker and self._worker.isRunning():
+            QMessageBox.information(self, "Aegis One", "A scan is already running.")
             return
-        self.status.setText(f"Scanning: {target}")
-        self.output.append(f"\n> Scanning {target} ({scan_type})")
-        self._thread = QThread(self)
-        self._worker = ScanWorker(target, scan_type)
-        self._worker.moveToThread(self._thread)
-        self._thread.started.connect(self._worker.run)
-        self._worker.progress.connect(lambda m: self.status.setText(m))
+        self._set_running(True, target)
+        self.results.append(f"\n=== {label} ===\nTarget: {target}")
+        self._worker = ScanWorker(target, mode)
+        self._worker.progress.connect(lambda m: self.stage_lbl.setText(f"Stage: {m}"))
         self._worker.failed.connect(self._on_failed)
-        self._worker.finished.connect(self._on_finished)
-        self._worker.finished.connect(self._thread.quit)
-        self._worker.failed.connect(self._thread.quit)
-        self._thread.finished.connect(self._worker.deleteLater)
-        self._thread.finished.connect(self._thread.deleteLater)
-        self._thread.start()
+        self._worker.finished_ok.connect(lambda r: self._on_done(label, r))
+        self._worker.finished.connect(lambda: self._set_running(False))
+        self._worker.start()
 
     def _on_failed(self, msg):
-        self.status.setText(f"Error: {msg}")
-        self.output.append(f"ERROR: {msg}")
+        self.stage_lbl.setText("Stage: Failed")
+        self.scan_status_style_error(msg)
+        self.results.append(f"ERROR: {msg}")
 
-    def _on_finished(self, result):
-        self.status.setText("Scan complete.")
-        import json
-        self.output.append(json.dumps(result, indent=2, ensure_ascii=False)[:8000])
+    def scan_status_style_error(self, msg):
+        self.file_lbl.setText(f"Error: {msg}")
 
-    def scan_file(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Select file to scan")
-        if path:
-            self._start_scan(path, "file")
-
-    def scan_folder(self):
-        path = QFileDialog.getExistingDirectory(self, "Select folder to scan")
-        if path:
-            self._start_scan(path, "folder")
+    def _on_done(self, label, res: dict):
+        self.stage_lbl.setText("Stage: Completed")
+        scanned = res.get("scanned", res.get("files_scanned", res.get("total_files", "-")))
+        threats = res.get("threats", res.get("threats_found", res.get("detections_count", "-")))
+        suspicious = res.get("suspicious", "-")
+        clean = res.get("clean", "-")
+        duration = int(time.time() - self._start_ts) if self._start_ts else "-"
+        self.scanned_lbl.setText(f"Files scanned: {scanned}")
+        self.threats_lbl.setText(f"Threats detected: {threats}")
+        summary = {
+            "scan": label,
+            "target": res.get("target", res.get("file_path", "")),
+            "files_scanned": scanned,
+            "threats_detected": threats,
+            "suspicious": suspicious,
+            "clean": clean,
+            "duration_seconds": duration,
+            "recommended_action": res.get("recommended_action", "review" if threats not in (0, "-", None) else "none"),
+            "status": res.get("status", "completed"),
+        }
+        self.results.append(json.dumps(summary, indent=2, ensure_ascii=False))
+        self.results.append("Details:\n" + json.dumps(res, indent=2, ensure_ascii=False)[:6000])
 
     def quick_scan(self):
-        dl = os.path.join(os.path.expanduser("~"), "Downloads")
-        self._start_scan(dl if os.path.isdir(dl) else os.path.expanduser("~"), "folder")
+        home = os.path.expanduser("~")
+        target = os.path.join(home, "Downloads")
+        if not os.path.isdir(target):
+            target = home
+        self._start(target, "folder", "Quick Scan")
+
+    def full_scan(self):
+        target = os.path.expanduser("~")
+        if QMessageBox.question(self, "Aegis One", f"Full system scan can take a long time.\n\nTarget: {target}\n\nContinue?") != QMessageBox.Yes:
+            return
+        self._start(target, "folder", "Full System Scan")
+
+    def custom_file_scan(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Select file to scan")
+        if path:
+            self._start(path, "file", "Custom File Scan")
+
+    def custom_folder_scan(self):
+        path = QFileDialog.getExistingDirectory(self, "Select folder to scan")
+        if path:
+            self._start(path, "folder", "Custom Folder Scan")
