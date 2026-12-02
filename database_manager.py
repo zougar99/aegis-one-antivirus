@@ -19,6 +19,7 @@ def _conn() -> sqlite3.Connection:
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA journal_mode=WAL")
     c.execute("PRAGMA synchronous=NORMAL")
+    c.execute("PRAGMA foreign_keys=ON")
     return c
 
 
@@ -28,6 +29,10 @@ def init_db() -> None:
         try:
             c.executescript(
                 """
+                CREATE TABLE IF NOT EXISTS schema_version (
+                    version INTEGER NOT NULL,
+                    applied_at TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS scans (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     started_at TEXT NOT NULL,
@@ -61,7 +66,14 @@ def init_db() -> None:
                     sha256 TEXT,
                     size INTEGER,
                     reason TEXT,
-                    restored_at TEXT
+                    restored_at TEXT,
+                    item_id TEXT,
+                    sha256_after TEXT,
+                    threat_name TEXT,
+                    threat_type TEXT,
+                    score INTEGER,
+                    metadata_json TEXT,
+                    deleted_at TEXT
                 );
                 CREATE TABLE IF NOT EXISTS events (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -78,6 +90,25 @@ def init_db() -> None:
                 );
                 """
             )
+            # lightweight migrations for existing DBs
+            existing_cols = {r["name"] for r in c.execute("PRAGMA table_info(quarantine)").fetchall()}
+            for col, ddl in [
+                ("item_id", "ALTER TABLE quarantine ADD COLUMN item_id TEXT"),
+                ("sha256_after", "ALTER TABLE quarantine ADD COLUMN sha256_after TEXT"),
+                ("threat_name", "ALTER TABLE quarantine ADD COLUMN threat_name TEXT"),
+                ("threat_type", "ALTER TABLE quarantine ADD COLUMN threat_type TEXT"),
+                ("score", "ALTER TABLE quarantine ADD COLUMN score INTEGER"),
+                ("metadata_json", "ALTER TABLE quarantine ADD COLUMN metadata_json TEXT"),
+                ("deleted_at", "ALTER TABLE quarantine ADD COLUMN deleted_at TEXT"),
+            ]:
+                if col not in existing_cols:
+                    try:
+                        c.execute(ddl)
+                    except Exception:
+                        pass
+            cur = c.execute("SELECT COUNT(*) n FROM schema_version")
+            if cur.fetchone()["n"] == 0:
+                c.execute("INSERT INTO schema_version(version, applied_at) VALUES(?,?)", (1, _now()))
             c.commit()
         finally:
             c.close()
@@ -99,6 +130,11 @@ def log_event(level: str, source: str, message: str, details: Optional[Dict[str,
             c.commit()
         finally:
             c.close()
+
+
+def add_event(event_type: str, message: str, severity: str = "info", details: Optional[Dict[str, Any]] = None) -> None:
+    """Compatibility wrapper used by newer modules."""
+    log_event(severity, event_type, message, details)
 
 
 def create_scan(scan_type: str, target: str = "", profile: str = "balanced") -> int:
@@ -154,14 +190,27 @@ def add_finding(scan_id: int, finding: Dict[str, Any]) -> None:
             c.close()
 
 
-def add_quarantine(original_path: str, quarantine_path: str, sha256: str = "", size: int = 0, reason: str = "") -> None:
+def add_quarantine(
+    original_path: str,
+    quarantine_path: str,
+    sha256: str = "",
+    size: int = 0,
+    reason: str = "",
+    item_id: str = "",
+    sha256_after: str = "",
+    threat_name: str = "",
+    threat_type: str = "",
+    score: int = 0,
+    metadata_json: str = "",
+) -> None:
     init_db()
     with _LOCK:
         c = _conn()
         try:
             c.execute(
-                "INSERT INTO quarantine(ts,original_path,quarantine_path,sha256,size,reason) VALUES(?,?,?,?,?,?)",
-                (_now(), original_path, quarantine_path, sha256, size, reason),
+                """INSERT INTO quarantine(ts,original_path,quarantine_path,sha256,size,reason,item_id,sha256_after,threat_name,threat_type,score,metadata_json)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (_now(), original_path, quarantine_path, sha256, size, reason, item_id, sha256_after, threat_name, threat_type, int(score or 0), metadata_json),
             )
             c.commit()
         finally:
@@ -175,7 +224,7 @@ def get_stats() -> Dict[str, Any]:
         try:
             scans = c.execute("SELECT COUNT(*) n FROM scans").fetchone()["n"]
             threats = c.execute("SELECT COUNT(*) n FROM findings WHERE verdict='threat'").fetchone()["n"]
-            quarantined = c.execute("SELECT COUNT(*) n FROM quarantine WHERE restored_at IS NULL").fetchone()["n"]
+            quarantined = c.execute("SELECT COUNT(*) n FROM quarantine WHERE restored_at IS NULL AND deleted_at IS NULL").fetchone()["n"]
             last_scan = c.execute("SELECT started_at, scan_type, status, scanned, threats FROM scans ORDER BY id DESC LIMIT 1").fetchone()
             return {
                 "scans": scans,
@@ -209,12 +258,18 @@ def get_recent_findings(limit: int = 50) -> List[Dict[str, Any]]:
             c.close()
 
 
-def get_quarantine_items(limit: int = 100) -> List[Dict[str, Any]]:
+def get_quarantine_items(limit: int = 100, include_deleted: bool = False) -> List[Dict[str, Any]]:
     init_db()
     with _LOCK:
         c = _conn()
         try:
-            rows = c.execute("SELECT * FROM quarantine ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+            if include_deleted:
+                rows = c.execute("SELECT * FROM quarantine ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+            else:
+                rows = c.execute(
+                    "SELECT * FROM quarantine WHERE deleted_at IS NULL ORDER BY id DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
             return [dict(r) for r in rows]
         finally:
             c.close()
@@ -231,15 +286,20 @@ def mark_quarantine_restored(item_id: int) -> None:
             c.close()
 
 
-def delete_quarantine_item(item_id: int) -> None:
+def mark_quarantine_deleted(item_id: int) -> None:
     init_db()
     with _LOCK:
         c = _conn()
         try:
-            c.execute("DELETE FROM quarantine WHERE id=?", (item_id,))
+            c.execute("UPDATE quarantine SET deleted_at=? WHERE id=?", (_now(), item_id))
             c.commit()
         finally:
             c.close()
+
+
+def delete_quarantine_item(item_id: int) -> None:
+    # Backward-compatible: mark deleted instead of hard-deleting DB record
+    mark_quarantine_deleted(item_id)
 
 
 def get_events(limit: int = 100) -> List[Dict[str, Any]]:

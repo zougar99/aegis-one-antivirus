@@ -10,43 +10,43 @@ from tkinter import ttk
 
 
 class AegisTheme:
-    """Palette sombre premium avec accent cyan/teal."""
+    """Aegis One design tokens - premium dark cybersecurity theme."""
 
     # Backgrounds
-    BG = "#0a0f14"
-    BG2 = "#0f1720"
-    BG3 = "#151f2b"
-    CARD = "#111b24"
-    CARD_ELEVATED = "#162330"
-    SURFACE = "#1a2836"
+    BG = "#0B111B"
+    BG2 = "#111B28"
+    BG3 = "#162231"
+    CARD = "#162231"
+    CARD_ELEVATED = "#1A2940"
+    SURFACE = "#1E3048"
 
     # Borders
-    BORDER = "#243b4d"
-    BORDER_SUBTLE = "#1b2d3a"
-    BORDER_ACCENT = "#1f4a4a"
+    BORDER = "#243B53"
+    BORDER_SUBTLE = "#1D3044"
+    BORDER_ACCENT = "#1F4A4A"
 
     # Accent
-    ACCENT = "#2dd4bf"
-    ACCENT_DIM = "#134e4a"
-    ACCENT_DARK = "#0f766e"
-    ACCENT_GLOW = "#5eead4"
-    ACCENT_SOFT = "#99f6e4"
+    ACCENT = "#2DD4BF"
+    ACCENT_DIM = "#134E4A"
+    ACCENT_DARK = "#0F766E"
+    ACCENT_GLOW = "#5EEAD4"
+    ACCENT_SOFT = "#99F6E4"
 
     # Text
-    TEXT = "#f1f5f9"
-    TEXT2 = "#94a3b8"
-    MUTED = "#64748b"
-    DIM = "#475569"
+    TEXT = "#F1F5F9"
+    TEXT2 = "#94A3B8"
+    MUTED = "#7C8CA5"
+    DIM = "#5B6B82"
 
     # Status
-    GREEN = "#4ade80"
+    GREEN = "#22C55E"
     GREEN_DIM = "#166534"
-    RED = "#fb7185"
-    RED_DIM = "#7f1d1d"
-    BLUE = "#38bdf8"
-    ORANGE = "#fbbf24"
-    PURPLE = "#c4b5fd"
-    YELLOW = "#fde047"
+    RED = "#EF4444"
+    RED_DIM = "#7F1D1D"
+    BLUE = "#38BDF8"
+    ORANGE = "#F59E0B"
+    PURPLE = "#C4B5FD"
+    YELLOW = "#FDE047"
 
     # Typography
     FONT_HERO = ("Segoe UI", 22, "bold")

@@ -46,33 +46,53 @@ def _sha256(path: str) -> str:
 
 def scan_file(file_path: str, auto_delete: bool = False) -> Dict[str, Any]:
     """Scan a single file and return a normalized result dict."""
+    ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     result: Dict[str, Any] = {
         "file": file_path,
+        "file_path": file_path,
+        "sha256": "",
+        "file_size": 0,
+        "detection_status": "clean",
         "is_threat": False,
         "risk_score": 0,
+        "severity": "clean",
         "threat_level": "clean",
-        "message": "Aucune menace détectée",
-        "threats": [],
+        "detection_method": "heuristic",
         "method": "heuristic",
+        "evidence": [],
+        "reasons": [],
+        "threats": [],
+        "recommended_action": "allow",
+        "timestamp": ts,
+        "engine_health": [{"name": "signature_heuristic", "available": True, "status": "active"}],
+        "message": "Aucune menace détectée",
     }
     if not file_path or not os.path.isfile(file_path):
         result["message"] = "Fichier introuvable"
+        result["detection_status"] = "missing"
+        result["scan_status"] = "missing"
         return result
 
     try:
         size = os.path.getsize(file_path)
     except OSError:
         size = 0
+    result["file_size"] = size
+    try:
+        result["sha256"] = _sha256(file_path)
+    except Exception:
+        result["sha256"] = ""
 
     ext = os.path.splitext(file_path)[1].lower()
     score = 0
-    threats: List[str] = []
+    reasons: List[str] = []
+    evidence: List[Dict[str, Any]] = []
 
-    # Extension heuristic
     if ext in SUSPICIOUS_EXTS:
         score += 5
+        reasons.append(f"Extension sensible: {ext}")
+        evidence.append({"engine": "heuristic", "signal": "suspicious_extension", "score": 5, "detail": ext})
 
-    # Content scan (read up to 2MB)
     try:
         with open(file_path, "rb") as f:
             data = f.read(2 * 1024 * 1024)
@@ -82,16 +102,17 @@ def scan_file(file_path: str, auto_delete: bool = False) -> Dict[str, Any]:
     lower = data.lower()
     for pat in DANGEROUS_PATTERNS:
         if pat.lower() in lower:
+            ptxt = pat[:40].decode("utf-8", errors="ignore")
             score += 25
-            threats.append(f"Pattern: {pat[:40].decode('utf-8', errors='ignore')}")
+            reasons.append(f"Pattern: {ptxt}")
+            evidence.append({"engine": "heuristic", "signal": "pattern_match", "score": 25, "detail": ptxt})
 
-    # EICAR exact
     if b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE" in data:
         score = max(score, 100)
-        if "EICAR test file" not in threats:
-            threats.append("EICAR test file")
+        if "EICAR test file" not in reasons:
+            reasons.append("EICAR test file")
+            evidence.append({"engine": "signature", "signal": "eicar", "score": 100, "detail": "EICAR test string"})
 
-    # Packed/entropy hint for PE
     if data[:2] == b"MZ" and size > 0:
         sample = data[:4096]
         if sample:
@@ -99,24 +120,35 @@ def scan_file(file_path: str, auto_delete: bool = False) -> Dict[str, Any]:
             ratio = high / len(sample)
             if ratio > 0.85:
                 score += 15
-                threats.append("High entropy / possibly packed")
+                reasons.append("High entropy / possibly packed")
+                evidence.append({"engine": "heuristic", "signal": "high_entropy", "score": 15, "detail": f"ratio={ratio:.2f}"})
 
     score = max(0, min(100, score))
-    result["risk_score"] = score
-    result["threats"] = threats
-    result["is_threat"] = score >= 60
     if score >= 90:
-        result["threat_level"] = "critical"
+        sev = "critical"; action = "quarantine"
     elif score >= 70:
-        result["threat_level"] = "high"
+        sev = "high"; action = "quarantine"
     elif score >= 45:
-        result["threat_level"] = "medium"
+        sev = "medium"; action = "review"
     elif score >= 20:
-        result["threat_level"] = "low"
+        sev = "low"; action = "allow"
     else:
-        result["threat_level"] = "clean"
+        sev = "clean"; action = "allow"
 
-    if result["is_threat"]:
+    is_threat = score >= 60
+    result.update({
+        "risk_score": score,
+        "threats": reasons,
+        "reasons": reasons,
+        "evidence": evidence,
+        "is_threat": is_threat,
+        "detection_status": "threat" if is_threat else ("suspicious" if score >= 20 else "clean"),
+        "severity": sev,
+        "threat_level": sev,
+        "recommended_action": action,
+    })
+
+    if is_threat:
         result["message"] = f"Menace détectée (score {score})"
         if auto_delete:
             try:
@@ -127,7 +159,6 @@ def scan_file(file_path: str, auto_delete: bool = False) -> Dict[str, Any]:
                 result["delete_error"] = str(e)
     else:
         result["message"] = "Aucune menace détectée"
-
     return result
 
 

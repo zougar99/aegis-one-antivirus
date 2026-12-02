@@ -28,3 +28,5 @@ _pdb.py
 _fix_header.py
 _add_pages.py
 config/telegram_bot.json
+config/app_config.json
+quarantine/

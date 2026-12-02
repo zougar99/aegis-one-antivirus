@@ -177,13 +177,15 @@ class MainDashboard:
         content.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
         pages_def = [
-            ("home", "🛡  Scan & Protection"),
-            ("history", "🕘  Historique"),
-            ("quarantine", "🧪  Quarantaine"),
-            ("events", "🔔  Événements"),
-            ("tools", "🧰  Outils & Modules"),
-            ("cyber", "🔐  Cyber-défense"),
-            ("res", "📊  PC & Ressources"),
+            ("overview", "🏠  Overview"),
+            ("protection", "🛡  Protection"),
+            ("scanner", "🔍  Scanner"),
+            ("threats", "⚠  Threats"),
+            ("quarantine", "🧪  Quarantine"),
+            ("performance", "📊  Performance"),
+            ("reports", "📄  Reports"),
+            ("notifications", "🔔  Notifications"),
+            ("settings", "⚙  Settings"),
         ]
 
         for key, label in pages_def:
@@ -231,23 +233,27 @@ class MainDashboard:
             command=self._open_about,
         ).pack(fill=tk.X)
 
-        home = self._pages["home"]
-        history = self._pages["history"]
+        overview = self._pages["overview"]
+        protection = self._pages["protection"]
+        scanner = self._pages["scanner"]
+        threats = self._pages["threats"]
         quarantine = self._pages["quarantine"]
-        events = self._pages["events"]
-        tools = self._pages["tools"]
-        cyber = self._pages["cyber"]
-        res = self._pages["res"]
+        performance = self._pages["performance"]
+        reports = self._pages["reports"]
+        notifications = self._pages["notifications"]
+        settings = self._pages["settings"]
 
-        self._build_home(home)
-        self._build_history(history)
+        self._build_overview(overview)
+        self._build_protection(protection)
+        self._build_scanner(scanner)
+        self._build_threats(threats)
         self._build_quarantine(quarantine)
-        self._build_events(events)
-        self._build_tools(tools)
-        self._build_cyber_tab(cyber)
-        self._build_resources_tab(res)
+        self._build_performance(performance)
+        self._build_reports(reports)
+        self._build_notifications(notifications)
+        self._build_settings(settings)
 
-        self._show_page("home")
+        self._show_page("overview")
 
         # Menu zone de notification (tray_icon) : quick_scan / deep_scan sur la fenêtre racine
         root._quick_scan = self._run_quick_scan  # type: ignore[attr-defined]
@@ -356,26 +362,20 @@ class MainDashboard:
             messagebox.showinfo(APP_DISPLAY_NAME, "Sélectionnez un élément.")
             return
         item_id = int(vals[0])
-        qpath = vals[3]
         orig = vals[2]
-        # best effort restore using stored paths from DB
+        if not messagebox.askyesno(
+            APP_DISPLAY_NAME,
+            f"Restaurer ce fichier ?\n\n{orig}\n\nAvertissement: restaurez seulement si vous êtes sûr qu'il est sûr.",
+        ):
+            return
         try:
-            import database_manager as db
-            items = db.get_quarantine_items(500)
-            item = next((i for i in items if int(i.get("id")) == item_id), None)
-            if not item:
-                messagebox.showerror(APP_DISPLAY_NAME, "Élément introuvable.")
-                return
-            src = item.get("quarantine_path")
-            dst = item.get("original_path")
-            if src and os.path.isfile(src) and dst:
-                os.makedirs(os.path.dirname(dst), exist_ok=True)
-                shutil.move(src, dst)
-                db.mark_quarantine_restored(item_id)
+            from quarantine_manager import get_manager
+            res = get_manager().restore_item(item_id, confirm=True)
+            if res.get("ok"):
                 self._refresh_quarantine()
-                messagebox.showinfo(APP_DISPLAY_NAME, "Fichier restauré.")
+                messagebox.showinfo(APP_DISPLAY_NAME, f"Fichier restauré: {res.get('restored_to', '')}")
             else:
-                messagebox.showerror(APP_DISPLAY_NAME, "Fichier de quarantaine introuvable.")
+                messagebox.showerror(APP_DISPLAY_NAME, res.get("error", "Restore failed"))
         except Exception as e:
             messagebox.showerror(APP_DISPLAY_NAME, str(e))
 
@@ -384,24 +384,16 @@ class MainDashboard:
         if not vals:
             messagebox.showinfo(APP_DISPLAY_NAME, "Sélectionnez un élément.")
             return
-        if not messagebox.askyesno(APP_DISPLAY_NAME, "Supprimer définitivement cet élément ?"):
+        if not messagebox.askyesno(APP_DISPLAY_NAME, "Supprimer définitivement cet élément de quarantaine ?"):
             return
         item_id = int(vals[0])
         try:
-            import database_manager as db
-            items = db.get_quarantine_items(500)
-            item = next((i for i in items if int(i.get("id")) == item_id), None)
-            if item:
-                src = item.get("quarantine_path")
-                if src and os.path.isfile(src):
-                    try: os.remove(src)
-                    except Exception: pass
-                meta = (src or "") + ".meta"
-                if meta and os.path.isfile(meta):
-                    try: os.remove(meta)
-                    except Exception: pass
-                db.delete_quarantine_item(item_id)
-            self._refresh_quarantine()
+            from quarantine_manager import get_manager
+            res = get_manager().delete_item(item_id, confirm=True)
+            if res.get("ok"):
+                self._refresh_quarantine()
+            else:
+                messagebox.showerror(APP_DISPLAY_NAME, res.get("error", "Delete failed"))
         except Exception as e:
             messagebox.showerror(APP_DISPLAY_NAME, str(e))
 
@@ -472,6 +464,161 @@ class MainDashboard:
                 self._event_tree.insert("", tk.END, values=(
                     e.get("ts",""), e.get("level",""), e.get("source",""), (e.get("message","") or "")[:120]
                 ))
+
+    # --- New IA pages (functional wrappers / real-data views) ---
+    def _build_overview(self, parent: tk.Frame) -> None:
+        self._build_home(parent)
+
+    def _build_scanner(self, parent: tk.Frame) -> None:
+        # Reuse scan controls + history
+        top = tk.Frame(parent, bg=Theme.BG)
+        top.pack(fill=tk.BOTH, expand=True)
+        self._build_home(top)
+        # history already has its own page; scanner keeps scan-first UX
+
+    def _build_threats(self, parent: tk.Frame) -> None:
+        wrap = tk.Frame(parent, bg=Theme.BG)
+        wrap.pack(fill=tk.BOTH, expand=True, padx=12, pady=12)
+        card = make_card(wrap)
+        card.pack(fill=tk.BOTH, expand=True)
+        inner = tk.Frame(card, bg=Theme.CARD_ELEVATED)
+        inner.pack(fill=tk.BOTH, expand=True, padx=14, pady=14)
+        hdr = tk.Frame(inner, bg=Theme.CARD_ELEVATED)
+        hdr.pack(fill=tk.X, pady=(0, 8))
+        tk.Label(hdr, text="Threat Center", bg=Theme.CARD_ELEVATED, fg=Theme.RED, font=Theme.FONT_SECTION).pack(side=tk.LEFT)
+        tk.Button(hdr, text="Refresh", command=self._refresh_threats_page, bg=Theme.SURFACE, fg=Theme.TEXT, relief=tk.FLAT, padx=10, pady=5).pack(side=tk.RIGHT)
+        cols=("date","path","score","severity","name","action")
+        self._threats_page_tree = ttk.Treeview(inner, columns=cols, show="headings", height=18)
+        for c,tt,w in [("date","Date",150),("path","File",340),("score","Score",70),("severity","Severity",90),("name","Threat",170),("action","Action",110)]:
+            self._threats_page_tree.heading(c,text=tt); self._threats_page_tree.column(c,width=w,anchor=tk.W)
+        sy=ttk.Scrollbar(inner,orient=tk.VERTICAL,command=self._threats_page_tree.yview)
+        self._threats_page_tree.configure(yscrollcommand=sy.set)
+        self._threats_page_tree.pack(side=tk.LEFT,fill=tk.BOTH,expand=True); sy.pack(side=tk.RIGHT,fill=tk.Y)
+        self._refresh_threats_page()
+
+    def _refresh_threats_page(self):
+        if not hasattr(self,'_threats_page_tree'): return
+        for i in self._threats_page_tree.get_children(): self._threats_page_tree.delete(i)
+        try:
+            import database_manager as db
+            rows=db.get_recent_findings(200)
+        except Exception:
+            rows=[]
+        if not rows:
+            self._threats_page_tree.insert('',tk.END,values=('—','No threats detected yet','—','clean','—','—'))
+            return
+        for r in rows:
+            sev=(r.get('severity') or 'unknown')
+            action='Quarantine' if sev in ('high','critical') else 'Review'
+            self._threats_page_tree.insert('',tk.END,values=(r.get('ts',''),(r.get('path','') or '')[:90],r.get('score',0),sev,r.get('threat_name',''),action))
+
+    def _build_performance(self, parent: tk.Frame) -> None:
+        self._build_resources_tab(parent)
+
+    def _build_reports(self, parent: tk.Frame) -> None:
+        wrap=tk.Frame(parent,bg=Theme.BG)
+        wrap.pack(fill=tk.BOTH,expand=True,padx=12,pady=12)
+        card=make_card(wrap); card.pack(fill=tk.BOTH,expand=True)
+        inner=tk.Frame(card,bg=Theme.CARD_ELEVATED); inner.pack(fill=tk.BOTH,expand=True,padx=14,pady=14)
+        hdr=tk.Frame(inner,bg=Theme.CARD_ELEVATED); hdr.pack(fill=tk.X,pady=(0,8))
+        tk.Label(hdr,text="Reports / Scan History",bg=Theme.CARD_ELEVATED,fg=Theme.ACCENT,font=Theme.FONT_SECTION).pack(side=tk.LEFT)
+        tk.Button(hdr,text="Refresh",command=self._refresh_reports, bg=Theme.SURFACE, fg=Theme.TEXT, relief=tk.FLAT, padx=10, pady=5).pack(side=tk.RIGHT)
+        self._reports_box=scrolledtext.ScrolledText(inner,height=18,bg=Theme.BG,fg=Theme.TEXT,font=self._mono,relief=tk.FLAT,highlightthickness=1,highlightbackground=Theme.BORDER_SUBTLE)
+        self._reports_box.pack(fill=tk.BOTH,expand=True)
+        self._refresh_reports()
+
+    def _refresh_reports(self):
+        if not hasattr(self,'_reports_box'): return
+        self._reports_box.delete('1.0',tk.END)
+        try:
+            import database_manager as db
+            stats=db.get_stats(); scans=db.get_recent_scans(20); findings=db.get_recent_findings(20)
+        except Exception:
+            stats,scans,findings={'scans':0,'threats':0,'quarantined':0},[],[]
+        lines=[
+            'AEGIS ONE — SECURITY REPORT', '='*28,
+            f"Scans: {stats.get('scans',0)}",
+            f"Threats detected: {stats.get('threats',0)}",
+            f"Quarantined: {stats.get('quarantined',0)}",
+            '',
+            'Recent scans:',
+        ]
+        if not scans: lines.append('  - No scans yet.')
+        for s in scans[:10]:
+            lines.append(f"  - #{s.get('id')} {s.get('started_at','')} {s.get('scan_type','')} status={s.get('status','')} scanned={s.get('scanned',0)} threats={s.get('threats',0)}")
+        lines += ['', 'Recent threats:']
+        if not findings: lines.append('  - No threats detected.')
+        for f in findings[:10]:
+            lines.append(f"  - {f.get('ts','')} score={f.get('score',0)} sev={f.get('severity','')} {f.get('path','')}")
+        self._reports_box.insert(tk.END, '\n'.join(lines))
+
+    def _build_notifications(self, parent: tk.Frame) -> None:
+        self._build_events(parent)
+
+    def _build_protection(self, parent: tk.Frame) -> None:
+        wrap=tk.Frame(parent,bg=Theme.BG); wrap.pack(fill=tk.BOTH,expand=True,padx=12,pady=12)
+        card=make_card(wrap); card.pack(fill=tk.X,pady=(0,8))
+        inner=tk.Frame(card,bg=Theme.CARD_ELEVATED); inner.pack(fill=tk.X,padx=14,pady=14)
+        tk.Label(inner,text="Protection Center",bg=Theme.CARD_ELEVATED,fg=Theme.ACCENT,font=Theme.FONT_SECTION).pack(anchor='w')
+        try:
+            from scan_orchestrator import ScanOrchestrator
+            eng=ScanOrchestrator().get_engine_health().get('engines',{})
+        except Exception:
+            eng={'signature':True,'ai_risk':False,'deep_learning':False,'advanced_ai':False}
+        for k,v in eng.items():
+            row=tk.Frame(inner,bg=Theme.CARD_ELEVATED); row.pack(fill=tk.X,pady=3)
+            tk.Label(row,text=('●' if v else '○'),bg=Theme.CARD_ELEVATED,fg=(Theme.GREEN if v else Theme.RED),font=('Segoe UI',10,'bold')).pack(side=tk.LEFT)
+            tk.Label(row,text=f" {k}",bg=Theme.CARD_ELEVATED,fg=Theme.TEXT,font=Theme.FONT_UI).pack(side=tk.LEFT)
+            tk.Label(row,text=('Active' if v else 'Unavailable / not loaded'),bg=Theme.CARD_ELEVATED,fg=(Theme.TEXT2 if v else Theme.MUTED),font=Theme.FONT_SMALL).pack(side=tk.RIGHT)
+
+        note=make_card(wrap); note.pack(fill=tk.X)
+        ninner=tk.Frame(note,bg=Theme.CARD_ELEVATED); ninner.pack(fill=tk.X,padx=14,pady=14)
+        tk.Label(ninner,text="Real-time protection status",bg=Theme.CARD_ELEVATED,fg=Theme.TEXT,font=Theme.FONT_UI_BOLD).pack(anchor='w')
+        rt_status = "Ready (not started)"
+        rt_color = Theme.BLUE
+        rt_detail = "Watchdog-based monitor available when started. Monitors configured paths only; not full endpoint protection."
+        try:
+            mon = getattr(self, "rt_monitor", None)
+            if mon is not None:
+                st = mon.get_status()
+                if st.get("is_monitoring"):
+                    stats = st.get("stats", {})
+                    rt_status = f"Active ({st.get('mode','')})"
+                    rt_detail = f"Watching {st.get('path_count',0)} path(s). Events: {stats.get('events_received',0)}, scanned: {stats.get('files_scanned',0)}, threats: {stats.get('threats_detected',0)}."
+                    rt_color = Theme.GREEN
+                else:
+                    rt_status = "Stopped"
+                    rt_color = Theme.ORANGE
+        except Exception as e:
+            rt_status = "Unavailable"
+            rt_color = Theme.ORANGE
+            rt_detail = f"Status unavailable: {e}"
+        tk.Label(ninner,text=rt_status,bg=Theme.CARD_ELEVATED,fg=rt_color,font=Theme.FONT_UI_BOLD).pack(anchor='w',pady=(4,0))
+        tk.Label(ninner,text=rt_detail,bg=Theme.CARD_ELEVATED,fg=Theme.TEXT2,font=Theme.FONT_SMALL,wraplength=900,justify='left').pack(anchor='w',pady=(2,0))
+
+    def _build_settings(self, parent: tk.Frame) -> None:
+        wrap=tk.Frame(parent,bg=Theme.BG); wrap.pack(fill=tk.BOTH,expand=True,padx=12,pady=12)
+        card=make_card(wrap); card.pack(fill=tk.X)
+        inner=tk.Frame(card,bg=Theme.CARD_ELEVATED); inner.pack(fill=tk.X,padx=14,pady=14)
+        tk.Label(inner,text="Settings",bg=Theme.CARD_ELEVATED,fg=Theme.ACCENT,font=Theme.FONT_SECTION).pack(anchor='w')
+        tk.Label(inner,text="Paramètres réels de l'application. Les modules indisponibles sont affichés honnêtement.",bg=Theme.CARD_ELEVATED,fg=Theme.TEXT2,font=Theme.FONT_SMALL,wraplength=900,justify='left').pack(anchor='w',pady=(4,10))
+        btns=tk.Frame(inner,bg=Theme.CARD_ELEVATED); btns.pack(anchor='w')
+        tk.Button(btns,text="Open Settings Panel",command=self._open_settings,bg=Theme.ACCENT_DARK,fg=Theme.BG,relief=tk.FLAT,padx=12,pady=8).pack(side=tk.LEFT,padx=(0,8))
+        tk.Button(btns,text="Open About",command=self._open_about,bg=Theme.SURFACE,fg=Theme.TEXT,relief=tk.FLAT,padx=12,pady=8).pack(side=tk.LEFT)
+        info=make_card(wrap); info.pack(fill=tk.X,pady=(8,0))
+        iinner=tk.Frame(info,bg=Theme.CARD_ELEVATED); iinner.pack(fill=tk.X,padx=14,pady=14)
+        tk.Label(iinner,text="Current configuration (read-only summary)",bg=Theme.CARD_ELEVATED,fg=Theme.TEXT,font=Theme.FONT_UI_BOLD).pack(anchor='w')
+        try:
+            from config import load_config
+            cfg=load_config()
+        except Exception:
+            cfg={}
+        txt=scrolledtext.ScrolledText(iinner,height=14,bg=Theme.BG,fg=Theme.TEXT,font=self._mono,relief=tk.FLAT,highlightthickness=1,highlightbackground=Theme.BORDER_SUBTLE)
+        txt.pack(fill=tk.X,pady=(8,0))
+        import json
+        safe={k:v for k,v in cfg.items() if 'key' not in k.lower() and 'token' not in k.lower() and 'secret' not in k.lower()}
+        txt.insert(tk.END,json.dumps(safe,indent=2,ensure_ascii=False))
+        txt.configure(state='disabled')
     def _build_header(self) -> None:
         bar = tk.Frame(self.root, bg=Theme.BG2, height=88)
         bar.pack(side=tk.TOP, fill=tk.X)

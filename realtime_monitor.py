@@ -1,50 +1,227 @@
 # -*- coding: utf-8 -*-
-"""Realtime monitor - rebuilt stub (original corrupted)."""
+"""Realtime monitor - watchdog-based baseline (user-mode).
+
+Covers: file create/modify/move events on configured paths, debounce/dedupe,
+bounded queue, background scanning, basic health/recovery counters.
+Not full endpoint protection; coverage limited to watched paths.
+"""
 
 from __future__ import annotations
 
 import os
+import queue
 import threading
-from typing import Any, Dict, List
+import time
+from typing import Any, Dict, List, Optional
+
+try:
+    from watchdog.events import FileSystemEventHandler
+    from watchdog.observers import Observer
+
+    _WATCHDOG_AVAILABLE = True
+except Exception:  # pragma: no cover
+    FileSystemEventHandler = object  # type: ignore
+    Observer = None  # type: ignore
+    _WATCHDOG_AVAILABLE = False
+
+
+def _now() -> float:
+    return time.time()
+
+
+class _Handler(FileSystemEventHandler):
+    def __init__(self, cb):
+        super().__init__()
+        self.cb = cb
+
+    def on_created(self, event):
+        if not event.is_directory:
+            self.cb(event.src_path, "created")
+
+    def on_modified(self, event):
+        if not event.is_directory:
+            self.cb(event.src_path, "modified")
+
+    def on_moved(self, event):
+        if not event.is_directory:
+            self.cb(getattr(event, "dest_path", event.src_path), "moved")
 
 
 class RealTimeMonitor:
     def __init__(self):
         self.is_monitoring = False
         self._thread: threading.Thread | None = None
+        self._observer = None
         self._stop = threading.Event()
         self._watch_paths: List[str] = []
+        self._q: "queue.Queue[tuple[str,str,float]]" = queue.Queue(maxsize=500)
+        self._last_seen: Dict[str, float] = {}
+        self._lock = threading.Lock()
+        self._stats: Dict[str, Any] = {
+            "events_received": 0,
+            "events_enqueued": 0,
+            "events_deduped": 0,
+            "events_dropped": 0,
+            "files_scanned": 0,
+            "threats_detected": 0,
+            "errors": 0,
+            "last_event_ts": None,
+            "last_scan_ts": None,
+            "last_error": "",
+            "mode": "watchdog" if _WATCHDOG_AVAILABLE else "stub",
+        }
 
     def start_monitoring(self, paths: List[str] | None = None) -> None:
         if self.is_monitoring:
             return
-        if paths:
-            self._watch_paths = [p for p in paths if p and os.path.isdir(p)]
-        if not self._watch_paths:
-            home = os.path.expanduser("~")
-            for p in [os.path.join(home, "Downloads"), os.path.join(home, "Desktop")]:
-                if os.path.isdir(p):
-                    self._watch_paths.append(p)
+        self._watch_paths = self._resolve_paths(paths)
         self._stop.clear()
         self.is_monitoring = True
-        self._thread = threading.Thread(target=self._loop, daemon=True)
+        self._thread = threading.Thread(target=self._worker, daemon=True, name="aegis-rt-worker")
         self._thread.start()
+        if _WATCHDOG_AVAILABLE and self._watch_paths:
+            try:
+                self._observer = Observer()
+                handler = _Handler(self._on_fs_event)
+                for p in self._watch_paths:
+                    try:
+                        self._observer.schedule(handler, p, recursive=False)
+                    except Exception:
+                        pass
+                self._observer.start()
+            except Exception as e:
+                self._stats["last_error"] = str(e)
+                self._stats["mode"] = "stub"
+                self._observer = None
+        try:
+            import database_manager as db
 
-    def _loop(self) -> None:
-        while not self._stop.wait(2.0):
+            db.add_event("realtime", f"Realtime monitor started ({self._stats['mode']}) on {len(self._watch_paths)} paths", severity="info")
+        except Exception:
             pass
+
+    def _resolve_paths(self, paths: Optional[List[str]]) -> List[str]:
+        out: List[str] = []
+        candidates = list(paths or [])
+        if not candidates:
+            home = os.path.expanduser("~")
+            candidates = [os.path.join(home, "Downloads"), os.path.join(home, "Desktop"), os.path.join(home, "Documents")]
+        for p in candidates:
+            try:
+                ap = os.path.abspath(p)
+                if ap and os.path.isdir(ap) and ap not in out:
+                    out.append(ap)
+            except Exception:
+                pass
+        return out
+
+    def _on_fs_event(self, path: str, kind: str) -> None:
+        self._stats["events_received"] += 1
+        self._stats["last_event_ts"] = _now()
+        if not path or not isinstance(path, str):
+            return
+        ap = os.path.abspath(path)
+        # debounce/dedupe by path within 3s
+        now = _now()
+        with self._lock:
+            last = self._last_seen.get(ap, 0)
+            if now - last < 3.0:
+                self._stats["events_deduped"] += 1
+                return
+            self._last_seen[ap] = now
+            # prune map occasionally
+            if len(self._last_seen) > 5000:
+                cutoff = now - 60
+                self._last_seen = {k: v for k, v in self._last_seen.items() if v >= cutoff}
+        try:
+            self._q.put_nowait((ap, kind, now))
+            self._stats["events_enqueued"] += 1
+        except queue.Full:
+            self._stats["events_dropped"] += 1
+
+    def _worker(self) -> None:
+        while not self._stop.is_set():
+            try:
+                item = self._q.get(timeout=1.0)
+            except queue.Empty:
+                continue
+            path, kind, _ts = item
+            try:
+                self._scan_path(path, kind)
+            except Exception as e:
+                self._stats["errors"] += 1
+                self._stats["last_error"] = str(e)
+            finally:
+                try:
+                    self._q.task_done()
+                except Exception:
+                    pass
         self.is_monitoring = False
+
+    def _scan_path(self, path: str, kind: str) -> None:
+        if not path or not os.path.isfile(path):
+            return
+        # skip very large files in realtime baseline
+        try:
+            size = os.path.getsize(path)
+        except Exception:
+            return
+        if size > 50 * 1024 * 1024:
+            return
+        # avoid quarantine/internal dirs
+        lower = os.path.abspath(path).lower()
+        if "\\quarantine\\" in lower or "\\__pycache__\\" in lower or "\\.git\\" in lower:
+            return
+        try:
+            from deep_system_scan import scan_file
+
+            res = scan_file(path, auto_delete=False)
+            self._stats["files_scanned"] += 1
+            self._stats["last_scan_ts"] = _now()
+            if bool(res.get("is_threat")):
+                self._stats["threats_detected"] += 1
+                try:
+                    import database_manager as db
+
+                    db.add_finding(res)
+                    db.add_event(
+                        "realtime_threat",
+                        f"Realtime detection ({kind}): {path} score={res.get('risk_score', 0)}",
+                        severity="critical",
+                    )
+                except Exception:
+                    pass
+        except Exception as e:
+            self._stats["errors"] += 1
+            self._stats["last_error"] = str(e)
 
     def stop_monitoring(self) -> None:
         self._stop.set()
+        try:
+            if self._observer is not None:
+                self._observer.stop()
+                self._observer.join(timeout=3.0)
+        except Exception:
+            pass
+        self._observer = None
         self.is_monitoring = False
         if self._thread and self._thread.is_alive():
             self._thread.join(timeout=2.0)
+        try:
+            import database_manager as db
+
+            db.add_event("realtime", "Realtime monitor stopped", severity="info")
+        except Exception:
+            pass
 
     def get_status(self) -> Dict[str, Any]:
         return {
             "is_monitoring": self.is_monitoring,
             "path_count": len(self._watch_paths),
             "paths": list(self._watch_paths),
+            "watchdog_available": _WATCHDOG_AVAILABLE,
+            "mode": self._stats.get("mode"),
+            "queue_size": self._q.qsize(),
+            "stats": dict(self._stats),
             "fail_closed": False,
         }

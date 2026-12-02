@@ -8,6 +8,7 @@ pénalité de désaccord, plancher multi-moteurs, consensus signature+IA.
 
 from __future__ import annotations
 
+import hashlib
 import os
 from datetime import datetime
 from typing import Any, Dict, List, Optional
@@ -333,6 +334,30 @@ class ScanOrchestrator:
         if errors:
             out["engine_errors"] = errors[:6]
             out["scan_status"] = "degraded" if signals else "error"
+        # Normalized contract fields
+        try:
+            out["file_size"] = os.path.getsize(file_path)
+        except Exception:
+            out["file_size"] = 0
+        try:
+            h=hashlib.sha256()
+            with open(file_path,'rb') as f:
+                for ch in iter(lambda: f.read(65536), b''):
+                    h.update(ch)
+            out["sha256"]=h.hexdigest()
+        except Exception:
+            out["sha256"]=""
+        sev = out.get("verdict_tier", "low")
+        sev_map = {"low":"clean" if not out.get("is_threat") else "low","medium":"medium","high":"high","critical":"critical"}
+        out["severity"] = sev_map.get(sev, "low")
+        out["detection_status"] = "threat" if out.get("is_threat") else "clean"
+        ra = out.get("recommended_action","allow")
+        out["recommended_action"] = {"auto_quarantine":"quarantine","auto_block":"block"}.get(ra, ra)
+        out["evidence"] = [{"engine": s.get("engine"), "signal": s.get("method"), "score": s.get("score",0), "detail": "; ".join((s.get("reasons") or [])[:2])} for s in signals]
+        out["engine_health"] = [{"name":k, "available":bool(v), "status":"active" if v else "unavailable"} for k,v in self.get_engine_health().get("engines",{}).items()]
+        out["timestamp"] = out.get("scan_time") or datetime.now().isoformat()
+        out["file_path"] = file_path
+        out["file"] = file_path
         return out
 
 
