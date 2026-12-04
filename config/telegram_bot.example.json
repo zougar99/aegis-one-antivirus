@@ -1,10 +1,10 @@
 {
   "enabled": true,
   "bot_token": "PUT_BOT_TOKEN_HERE",
-  "bot_username": "jajak9_bot",
-  "channel_id": "-1003882540555",
+  "bot_username": "example_bot",
+  "channel_id": "-1000000000000",
   "admin_chat_ids": [
-    "-1003882540555"
+    "-1000000000000"
   ],
   "command_mode": "restricted",
   "notes": "Ne commite pas de vrai token. Copie vers telegram_bot.json (gitignore) ou utilise les variables AEGIS_ONE_TELEGRAM_BOT_TOKEN et AEGIS_ONE_TELEGRAM_CHAT_ID."

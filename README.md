@@ -1,22 +1,32 @@
+<p align="center">
+  <img src="assets/brand/aegis-one-logo.png" alt="Aegis One Antivirus" width="720" />
+</p>
+
 # Aegis One Antivirus
 
-Aegis One is a Windows desktop antivirus prototype (Tkinter) combining signature/heuristic scanning, quarantine, SQLite history, and a modular dashboard. **It is not a production/commercial AV and does not guarantee detection of unknown malware.**
+Aegis One is a Windows desktop antivirus prototype combining signature/heuristic scanning, quarantine, SQLite history, and a modular dashboard. It includes a legacy Tkinter UI and a new PySide6 premium UI (migration in progress). **It is not a production/commercial AV and does not guarantee detection of unknown malware.**
 
 ## Current Status (honest)
 
-- **Working baseline:** dashboard UI, signature/heuristic scan, quarantine (basic), scan history, events, quarantine manager, cyber/resource views.
-- **Partially available:** AI/ML engines and many advanced modules are currently unavailable in this workspace because 34 `.py` files are corrupted (`0xFF`) and no backup/git history was found.
-- **Real-time protection:** basic monitor stub only; no full filesystem watcher/enforcement yet.
+- **Working baseline:** signature/heuristic scan, SQLite scan history/findings/events, hardened quarantine manager (SHA256, confirm restore/delete), config load/save, legacy Tkinter dashboard.
+- **PySide6 frontend (real backend wiring):** Overview, Scan Center (Quick/Full/Custom, QThread worker), Threat Detection, Quarantine, Notifications, Reports/History (JSON/CSV export), Settings (supported keys only). Unsupported pages are clearly marked "Coming Soon".
+- **Partially available / missing:** real-time protection is only a basic watchdog stub (not full enforcement), no firewall/WFP, no network blocking, no signed update pipeline, no scheduler backend, no PDF export, no full settings categories.
+- **Unavailable due corrupted legacy modules (35 files quarantined in `legacy_corrupted/`):** advanced AI/ML engines, updater, VT integration, USB scan, scheduler, sandbox/license/telegram and other advertised modules. No corrupted code is guessed/restored.
 
 ## Run
 
+### PySide6 UI (new, migration in progress)
 ```powershell
 cd "C:\Users\werlist99\Desktop\Antivirus-AI-Scanner(1)"
+python run_pyside6_ui.py
+```
+
+### Legacy Tkinter UI (baseline)
+```powershell
 python MASTER_ANTIVIRUS.py
 ```
 
 Alternative:
-
 ```powershell
 python main_dashboard.py
 ```

@@ -119,5 +119,22 @@ class MainWindow(QMainWindow):
         if hasattr(page, "refresh"):
             try:
                 page.refresh()
-            except Exception:
-                pass
+            except Exception as e:
+                self.statusBar().showMessage(f"Refresh error ({key}): {e}")
+                return
+        self.statusBar().showMessage(f"Section: {key}")
+
+    def closeEvent(self, event):
+        # Best-effort: stop active scan workers to avoid QThread destruction warnings.
+        for key in ("scan", "overview"):
+            page = self.pages.get(key)
+            worker = getattr(page, "worker", None)
+            if worker is not None:
+                try:
+                    if worker.isRunning():
+                        worker.requestInterruption()
+                        worker.quit()
+                        worker.wait(1500)
+                except Exception:
+                    pass
+        super().closeEvent(event)

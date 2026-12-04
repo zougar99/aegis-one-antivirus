@@ -57,6 +57,7 @@ class RealTimeMonitor:
         self._q: "queue.Queue[tuple[str,str,float]]" = queue.Queue(maxsize=500)
         self._last_seen: Dict[str, float] = {}
         self._lock = threading.Lock()
+        self._scan_id: int | None = None
         self._stats: Dict[str, Any] = {
             "events_received": 0,
             "events_enqueued": 0,
@@ -77,6 +78,13 @@ class RealTimeMonitor:
         self._watch_paths = self._resolve_paths(paths)
         self._stop.clear()
         self.is_monitoring = True
+        # Create a scan session record so realtime findings can be persisted safely.
+        try:
+            import database_manager as db
+
+            self._scan_id = db.create_scan("realtime", target=";".join(self._watch_paths)[:500], profile="realtime")
+        except Exception:
+            self._scan_id = None
         self._thread = threading.Thread(target=self._worker, daemon=True, name="aegis-rt-worker")
         self._thread.start()
         if _WATCHDOG_AVAILABLE and self._watch_paths:
@@ -183,14 +191,19 @@ class RealTimeMonitor:
                 try:
                     import database_manager as db
 
-                    db.add_finding(res)
+                    scan_id = self._scan_id
+                    if scan_id is None:
+                        scan_id = db.create_scan("realtime", target=path, profile="realtime")
+                        self._scan_id = scan_id
+                    db.add_finding(int(scan_id), res)
                     db.add_event(
                         "realtime_threat",
                         f"Realtime detection ({kind}): {path} score={res.get('risk_score', 0)}",
                         severity="critical",
                     )
-                except Exception:
-                    pass
+                except Exception as log_err:
+                    self._stats["errors"] += 1
+                    self._stats["last_error"] = f"threat log failed: {log_err}"
         except Exception as e:
             self._stats["errors"] += 1
             self._stats["last_error"] = str(e)
@@ -210,9 +223,18 @@ class RealTimeMonitor:
         try:
             import database_manager as db
 
+            if self._scan_id is not None:
+                db.finish_scan(
+                    int(self._scan_id),
+                    "completed",
+                    int(self._stats.get("files_scanned") or 0),
+                    int(self._stats.get("threats_detected") or 0),
+                    int(self._stats.get("errors") or 0),
+                )
             db.add_event("realtime", "Realtime monitor stopped", severity="info")
         except Exception:
             pass
+        self._scan_id = None
 
     def get_status(self) -> Dict[str, Any]:
         return {

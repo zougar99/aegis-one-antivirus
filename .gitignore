@@ -29,4 +29,5 @@ _fix_header.py
 _add_pages.py
 config/telegram_bot.json
 config/app_config.json
+config/virustotal_config.json
 quarantine/

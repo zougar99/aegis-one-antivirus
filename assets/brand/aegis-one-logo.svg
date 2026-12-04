@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" role="img" aria-label="Aegis One Antivirus logo">
+  <rect x="8" y="8" width="1184" height="284" rx="28" fill="#101A27" stroke="#1F2D42" stroke-width="2"/>
+  <rect x="8" y="258" width="1184" height="34" fill="#2DD4BF" fill-opacity=".18"/>
+  <g transform="translate(40,45) scale(1.64)"><use href="aegis-one-icon.svg"/></g>
+  <text x="248" y="135" font-family="Segoe UI, Arial, sans-serif" font-size="94" font-weight="700" fill="#F1F5F9">AEGIS ONE</text>
+  <circle cx="252" cy="190" r="5" fill="#38BDF8"/>
+  <text x="268" y="196" font-family="Segoe UI, Arial, sans-serif" font-size="26" fill="#94A3B8">ANTIVIRUS  •  LOCAL-FIRST SECURITY</text>
+</svg>

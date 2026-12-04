@@ -343,8 +343,14 @@ class OverviewPage(QWidget):
         job.start()
 
     def _scan_done(self, label, result):
-        score = result.get("risk_score", result.get("threats", "?"))
-        self.scan_status.setText(f"{label} complete. Result: {json.dumps(result, ensure_ascii=False)[:180]}")
+        status = str(result.get("status") or result.get("scan_status") or "completed").lower()
+        if status in ("unsupported", "error", "missing"):
+            msg = result.get("message") or result.get("error") or status
+            self.scan_status.setText(f"{label}: {status} - {msg}")
+        else:
+            scanned = result.get("files_scanned", result.get("scanned", "?"))
+            threats = result.get("threats_detected", result.get("threats", "?"))
+            self.scan_status.setText(f"{label} {status}. Files scanned: {scanned}, threats: {threats}.")
         self.refresh()
 
     def _quick_scan(self):

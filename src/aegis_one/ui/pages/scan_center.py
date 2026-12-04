@@ -167,24 +167,35 @@ class ScanCenterPage(QWidget):
         self.file_lbl.setText(f"Error: {msg}")
 
     def _on_done(self, label, res: dict):
-        self.stage_lbl.setText("Stage: Completed")
+        status = str(res.get("status") or res.get("scan_status") or "completed").lower()
+        if status in ("unsupported", "error", "missing"):
+            self.stage_lbl.setText(f"Stage: {status.capitalize()}")
+            self.file_lbl.setText(f"Result: {res.get('message') or res.get('error') or status}")
+        elif status == "partial":
+            self.stage_lbl.setText("Stage: Partial (limit reached)")
+        else:
+            self.stage_lbl.setText("Stage: Completed")
         scanned = res.get("scanned", res.get("files_scanned", res.get("total_files", "-")))
         threats = res.get("threats", res.get("threats_found", res.get("detections_count", "-")))
         suspicious = res.get("suspicious", "-")
         clean = res.get("clean", "-")
-        duration = int(time.time() - self._start_ts) if self._start_ts else "-"
+        duration = int(time.time() - self._start_ts) if self._start_ts else res.get("duration_seconds", "-")
         self.scanned_lbl.setText(f"Files scanned: {scanned}")
         self.threats_lbl.setText(f"Threats detected: {threats}")
+        recommended = res.get("recommended_action")
+        if recommended is None:
+            recommended = "review" if threats not in (0, "-", None, "0") else "none"
         summary = {
             "scan": label,
-            "target": res.get("target", res.get("file_path", "")),
+            "target": res.get("target", res.get("file_path", res.get("file", ""))),
             "files_scanned": scanned,
             "threats_detected": threats,
             "suspicious": suspicious,
             "clean": clean,
             "duration_seconds": duration,
-            "recommended_action": res.get("recommended_action", "review" if threats not in (0, "-", None) else "none"),
-            "status": res.get("status", "completed"),
+            "recommended_action": recommended,
+            "status": status,
+            "message": res.get("message", ""),
         }
         self.results.append(json.dumps(summary, indent=2, ensure_ascii=False))
         self.results.append("Details:\n" + json.dumps(res, indent=2, ensure_ascii=False)[:6000])

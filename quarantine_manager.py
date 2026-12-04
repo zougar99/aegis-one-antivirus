@@ -236,12 +236,20 @@ class QuarantineManager:
                 os.chmod(src, 0o644)
             except Exception:
                 pass
+            # Read sidecar metadata before moving the quarantined file.
+            meta = self._read_meta(src)
             shutil.move(src, dst)
-            meta = self._read_meta(src)  # meta may have moved? read before move impossible; use sidecar path
+            if isinstance(meta, dict):
+                meta["restored_at"] = _now()
+                meta["restored_to"] = dst
+                try:
+                    self._write_meta(dst, meta)
+                except Exception:
+                    pass
         except Exception as e:
             return {"ok": False, "error": f"Restore failed: {e}"}
 
-        # cleanup sidecars
+        # cleanup sidecars from quarantine location
         for mp in [src + ".meta.json", src + ".meta"]:
             try:
                 if os.path.isfile(mp):

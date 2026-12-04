@@ -1,6 +1,7 @@
 import os
 import sys
 
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from .main_window import MainWindow
@@ -16,10 +17,23 @@ def _bootstrap_paths():
     return root
 
 
+def _resolve_icon(root: str) -> str:
+    for name in ("aegis_one.ico", "aegis_one.png", "antivirus_icon_pro.ico"):
+        p = os.path.join(root, name)
+        if os.path.isfile(p):
+            return p
+    return ""
+
+
 def main():
-    _bootstrap_paths()
+    root = _bootstrap_paths()
     app = QApplication(sys.argv)
     app.setApplicationName("Aegis One Antivirus")
+    icon_path = _resolve_icon(root)
+    if icon_path:
+        app.setWindowIcon(QIcon(icon_path))
     win = MainWindow()
+    if icon_path:
+        win.setWindowIcon(QIcon(icon_path))
     win.show()
     return app.exec()
