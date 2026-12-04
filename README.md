@@ -17,7 +17,9 @@ Aegis One is a Windows desktop antivirus prototype combining signature/heuristic
 
 ### PySide6 UI (new, migration in progress)
 ```powershell
-cd "C:\Users\werlist99\Desktop\Antivirus-AI-Scanner(1)"
+git clone https://github.com/zougar99/aegis-one-antivirus.git
+cd aegis-one-antivirus
+python -m pip install -r requirements.txt
 python run_pyside6_ui.py
 ```
 
@@ -58,7 +60,8 @@ python -m unittest tests.test_smoke -v
 
 ## Known Limitations
 
-- 34 corrupted modules prevent advanced AI, updater, VT, USB scan, scheduler, hardening, sandbox, and other advertised features.
+- 35 corrupted modules prevent advanced AI, updater, VT, USB scan, scheduler, hardening, sandbox, and other advertised features.
 - Quarantine is basic (no hardened ACL/service isolation/integrity ledger yet).
-- Realtime protection is not a full watcher/service.
-- Tkinter UI is functional; PySide6 may be considered for a future premium desktop UX.
+- Realtime protection is a limited user-mode watchdog, not kernel/EDR/full real-time enforcement.
+- PySide6 UI is the current premium desktop UI; the legacy Tkinter dashboard remains available as a baseline.
+- Reports export is JSON/CSV only (no PDF); notifications have no persisted read-state; settings cover supported keys only.
