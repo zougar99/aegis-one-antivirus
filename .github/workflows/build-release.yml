@@ -37,7 +37,9 @@ jobs:
       - name: Install deps
         run: |
           python -m pip install --upgrade pip
-          pip install PySide6 psutil watchdog cryptography pyyaml
+          # pyinstaller + pyyaml are needed by tests.test_build_config,
+          # which inspects the spec and the workflow itself
+          pip install PySide6 psutil watchdog cryptography pyyaml pyinstaller
       - name: Run test suite
         # The release job depends on this, so a broken build can never ship.
         # stdout goes to the job summary as well as the log: the log blob is not

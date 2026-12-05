@@ -46,7 +46,10 @@ class SpecTests(unittest.TestCase):
         self.assertLess(idx_path, idx_collect, "src/ must be on sys.path BEFORE collect_submodules")
 
     def test_collect_submodules_finds_the_package(self):
-        from PyInstaller.utils.hooks import collect_submodules
+        try:
+            from PyInstaller.utils.hooks import collect_submodules
+        except ImportError:
+            self.skipTest("pyinstaller not installed (CI installs it)")
 
         modules = collect_submodules("aegis_one")
         self.assertGreater(len(modules), 20, "collect_submodules must see the package")
@@ -65,8 +68,28 @@ class SpecTests(unittest.TestCase):
 
     def test_bundled_data_paths_exist(self):
         for rel in ("assets", "config/app_config.json", "docs", "run_pyside6_ui.py",
-                    "assets/icons/aegis-one.ico", "build/version_info.txt"):
+                    "assets/icons/aegis-one.ico", "packaging/version_info.txt"):
             self.assertTrue(os.path.exists(os.path.join(ROOT, rel)), rel)
+
+    def test_build_inputs_are_not_gitignored(self):
+        """The failure that shipped a version-less exe.
+
+        `version_info.txt` lived in build/, which .gitignore excludes, so it was
+        never committed: the file existed locally, passed every local test, and
+        simply did not exist on the CI runner. Anything the build reads must be
+        tracked, not merely present on the developer's disk.
+        """
+        import subprocess
+
+        for rel in ("aegis_one.spec", "packaging/version_info.txt",
+                    "assets/icons/aegis-one.ico", "run_pyside6_ui.py",
+                    ".github/workflows/build-release.yml"):
+            tracked = subprocess.run(
+                ["git", "ls-files", "--error-unmatch", rel],
+                cwd=ROOT, capture_output=True, text=True,
+            )
+            self.assertEqual(tracked.returncode, 0,
+                             f"{rel} is not tracked by git — CI will not have it")
 
     def test_upx_is_disabled(self):
         self.assertIn("upx=False", self.spec,
@@ -76,7 +99,7 @@ class SpecTests(unittest.TestCase):
         self.assertIn('os.environ.get("AEGIS_ONEFILE", "0")', self.spec)
 
     def test_version_resource_is_valid_and_matches_app(self):
-        text = open(os.path.join(ROOT, "build", "version_info.txt"), encoding="utf-8").read()
+        text = open(os.path.join(ROOT, "packaging", "version_info.txt"), encoding="utf-8").read()
         match = re.search(r"filevers=\((\d+), (\d+), (\d+)", text)
         self.assertIsNotNone(match)
         spec_version = ".".join(match.groups())

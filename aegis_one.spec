@@ -99,7 +99,7 @@ a = Analysis(
 pyz = PYZ(a.pure, a.zipped_data)
 
 icon = os.path.join(ROOT, "assets", "icons", "aegis-one.ico")
-version_file = os.path.join(ROOT, "build", "version_info.txt")
+version_file = os.path.join(ROOT, "packaging", "version_info.txt")
 
 exe_kwargs = dict(
     name="AegisOne",
