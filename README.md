@@ -108,7 +108,7 @@ python -m unittest tests.test_smoke -v
 
 `tests/test_smoke.py` includes an EICAR detection check (safe test string, not real malware).
 
-Full suite: 112 tests across smoke, CLI, verdicts, threat intel, scheduler,
+Full suite: 123 tests across smoke, CLI, verdicts, threat intel, scheduler,
 persistence, vulnerabilities, quarantine hardening and UI contracts.
 
 ## Architecture (current)

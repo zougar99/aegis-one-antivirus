@@ -69,7 +69,7 @@ Rule: **Only display features that are actually implemented and supported by the
 
 All of these are covered by tests: `test_verdicts`, `test_threat_intel`,
 `test_scheduler`, `test_cli`, `test_persistence`, `test_vulnerabilities`,
-`test_integrity`, `test_syntax`, `test_performance` (112 tests total).
+`test_integrity`, `test_syntax`, `test_performance`, `test_build_config` (123 tests total).
 
 **Honest limits of the vulnerability page:** the advisory table in
 `vuln_scan.py` is curated and static (13 package families, dated
@@ -100,3 +100,16 @@ Risk scoring is composition-based heuristics: it flags *combinations*
 (download→execute, encoded blobs, hidden launches, persistence writes) and
 returns 0 for ordinary code, but it is not a verdict engine and the page says so
 in its footer.
+
+## Packaging
+
+| Artifact | How | Notes |
+|---|---|---|
+| Windows x64 build | `.github/workflows/build-release.yml` + `aegis_one.spec` | Tests must pass on Windows first; tag push publishes a Release |
+| Version resource | `build/version_info.txt` | Properties → Details fields; assert-matched to the app version by `test_build_config` |
+| One-file build | `AEGIS_ONEFILE=1` | Opt-in: re-extracts ~90 MB per launch, slower start |
+
+UPX is disabled on purpose — a compressed executable is a classic antivirus
+false-positive trigger, and shipping an AV that looks packed would defeat itself.
+The build is unsigned, so SmartScreen warns about an unknown publisher; that is
+documented in BUILD_EXE.md rather than hidden.

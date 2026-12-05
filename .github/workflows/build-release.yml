@@ -37,10 +37,10 @@ jobs:
       - name: Install deps
         run: |
           python -m pip install --upgrade pip
-          pip install PySide6 psutil watchdog cryptography
+          pip install PySide6 psutil watchdog cryptography pyyaml
       - name: Run test suite
         # The release job depends on this, so a broken build can never ship.
-        run: python -m unittest tests.test_smoke tests.test_cli tests.test_config_service tests.test_core_models tests.test_persistence tests.test_quarantine_hardening tests.test_scan_contract tests.test_scheduler tests.test_threat_intel tests.test_ui_smoke tests.test_verdicts tests.test_vulnerabilities tests.test_integrity tests.test_syntax tests.test_performance -v
+        run: python -m unittest tests.test_smoke tests.test_cli tests.test_config_service tests.test_core_models tests.test_persistence tests.test_quarantine_hardening tests.test_scan_contract tests.test_scheduler tests.test_threat_intel tests.test_ui_smoke tests.test_verdicts tests.test_vulnerabilities tests.test_integrity tests.test_syntax tests.test_performance tests.test_build_config -v
 
   build:
     name: Build Windows executable

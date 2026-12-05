@@ -22,9 +22,17 @@
 import os
 import sys
 
-from PyInstaller.utils.hooks import collect_submodules
-
 ROOT = os.path.abspath(os.getcwd())
+# CRITICAL: the package lives in src/, and collect_submodules() imports by name.
+# Without src/ on sys.path it silently returns [] and the frozen app crashes at
+# first page build with "No module named aegis_one.ui.pages...". Verified: it
+# returns 0 modules before this line and 49 after.
+for _p in (ROOT, os.path.join(ROOT, "src")):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+from PyInstaller.utils.hooks import collect_submodules  # noqa: E402  (needs src/ on path above)
+
 ONEFILE = os.environ.get("AEGIS_ONEFILE", "0") == "1"
 
 # ---- data files ------------------------------------------------------------
