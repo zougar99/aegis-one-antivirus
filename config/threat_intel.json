@@ -1,7 +1,7 @@
 {
   "format": "aegis-threat-intel-v1",
   "version": 2,
-  "updated_at": "2026-12-05T07:23:29",
+  "updated_at": "2026-12-05T07:23:56",
   "indicators": [
     {
       "type": "filename",

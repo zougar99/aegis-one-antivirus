@@ -33,6 +33,22 @@ Alternative:
 python main_dashboard.py
 ```
 
+## Command line
+
+The same backend, without the GUI — for scripts, CI and scheduled tasks:
+
+```bash
+python aegis_cli.py scan path/to/folder     # exit 0 clean, 1 threats, 3 error
+python aegis_cli.py scan file.bin --json -o report.json
+python aegis_cli.py hash suspicious.bin
+python aegis_cli.py intel --list
+python aegis_cli.py intel --add-filename "invoice_*.pdf" --name "Invoice lure"
+python aegis_cli.py quarantine list
+python aegis_cli.py config --set scan_archives=false
+```
+
+Exit codes are stable: `0` clean, `1` threats found, `2` usage error, `3` scan error.
+
 ## Tests
 
 ```powershell
