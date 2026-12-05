@@ -29,6 +29,7 @@ from .pages.placeholder import PlaceholderPage
 from .pages.about import AboutPage
 from .pages.firewall import FirewallPage
 from .pages.health import SystemHealthPage
+from .pages.intel import ThreatIntelPage
 from .pages.network import NetworkSecurityPage
 from .pages.privacy import PrivacyPage
 from .pages.scheduled import ScheduledScansPage
@@ -56,6 +57,7 @@ NAV_ENTRIES = [
     NavEntry("scheduled", "Scheduled Scans", "Management", "calendar", ""),
     NavEntry("reports", "Reports & History", "Management", "report", ""),
     NavEntry("notifications", "Notifications", "Management", "bell", ""),
+    NavEntry("intel", "Threat Intel", "Management", "database", ""),
     NavEntry("settings", "Settings", "Management", "settings", ""),
     NavEntry("about", "About", "Management", "about", ""),
 ]
@@ -69,6 +71,7 @@ _PAGE_CLASSES = {
     "privacy": PrivacyPage,
     "scheduled": ScheduledScansPage,
     "about": AboutPage,
+    "intel": ThreatIntelPage,
     "scan": ScanCenterPage,
     "threats": ThreatsPage,
     "quarantine": QuarantinePage,

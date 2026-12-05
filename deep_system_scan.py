@@ -173,6 +173,34 @@ def scan_file(file_path: str, auto_delete: bool = False) -> Dict[str, Any]:
         })
         return result
 
+    # ---- local threat-intel indicators ----
+    try:
+        import threat_intel
+
+        _matcher = threat_intel.Matcher()
+        if len(_matcher):
+            intel = _matcher.match_file(file_path)
+            if intel["hit"]:
+                names = ", ".join(i["name"] for i in intel["indicators"][:3])
+                result.update({
+                    "detection_status": "threat",
+                    "is_threat": True,
+                    "risk_score": max(int(result.get("risk_score") or 0), intel["score"]),
+                    "severity": intel["indicators"][0]["severity"],
+                    "threat_level": intel["indicators"][0]["severity"],
+                    "recommended_action": "quarantine",
+                    "detection_method": "threat_intel",
+                    "method": "threat_intel",
+                    "reasons": [f"Threat intel: {i['name']}" for i in intel["indicators"]],
+                    "threats": [f"Threat intel: {i['name']}" for i in intel["indicators"]],
+                    "threat_name": f"Intel.{intel['indicators'][0]['name']}",
+                    "message": f"Matched {len(intel['indicators'])} local indicator(s): {names}",
+                    "intel_indicators": [i["name"] for i in intel["indicators"]],
+                })
+                return result
+    except Exception:
+        debug_exc("deep_scan", "threat intel match")
+
     ext = os.path.splitext(file_path)[1].lower()
     score = 0
     reasons: List[str] = []
