@@ -15,11 +15,11 @@ import sys
 def show_notification(title: str, message: str, timeout: int = 5) -> bool:
     """Display a Windows notification."""
     try:
-        from win10toast_toast import ToastNotifier
+        from win10toast import ToastNotifier
         toaster = ToastNotifier()
-        toaster.show_toast(title, message, duration=timeout)
+        toaster.show_toast(title, message, duration=timeout, threaded=True)
         return True
-    except ImportError:
+    except Exception:
         pass
     
     try:

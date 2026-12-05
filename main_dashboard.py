@@ -1056,7 +1056,7 @@ class MainDashboard:
                 report = "\n".join(lines) + f"\n\n--- Alertes heuristiques : {w} ---\n\n"
                 self.root.after(0, lambda: self._cyber_append(report))
             except Exception as exc:
-                self.root.after(0, lambda: self._cyber_append(f"\n[Erreur audit] {exc}\n"))
+                self.root.after(0, lambda e=str(exc): self._cyber_append(f"\n[Erreur audit] {e}\n"))
 
         self._cyber_append("\n--- Audit en cours… ---\n")
         threading.Thread(target=worker, daemon=True).start()
@@ -1069,7 +1069,7 @@ class MainDashboard:
                 report = run_surveillance_report()
                 self.root.after(0, lambda: self._cyber_append(report))
             except Exception as exc:
-                self.root.after(0, lambda: self._cyber_append(f"\n[Erreur radar] {exc}\n"))
+                self.root.after(0, lambda e=str(exc): self._cyber_append(f"\n[Erreur radar] {e}\n"))
 
         self._cyber_append("\n--- Radar surveillance en cours… ---\n")
         threading.Thread(target=worker, daemon=True).start()

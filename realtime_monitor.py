@@ -114,6 +114,10 @@ class RealTimeMonitor:
         if not candidates:
             home = os.path.expanduser("~")
             candidates = [os.path.join(home, "Downloads"), os.path.join(home, "Desktop"), os.path.join(home, "Documents")]
+            # Fallback so a fresh machine (no Desktop/Documents dirs) still has
+            # at least one watch target instead of silently monitoring nothing.
+            if not any(os.path.isdir(c) for c in candidates):
+                candidates.append(home)
         for p in candidates:
             try:
                 ap = os.path.abspath(p)

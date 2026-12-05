@@ -110,6 +110,21 @@ def init_db() -> None:
             if cur.fetchone()["n"] == 0:
                 c.execute("INSERT INTO schema_version(version, applied_at) VALUES(?,?)", (1, _now()))
             c.commit()
+            c.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS aegis_schedules (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    scan_type TEXT NOT NULL,
+                    path TEXT DEFAULT '',
+                    cadence TEXT NOT NULL,
+                    time_of_day TEXT NOT NULL,
+                    enabled INTEGER NOT NULL DEFAULT 1,
+                    last_run REAL,
+                    next_run REAL,
+                    created REAL
+                );
+                """
+            )
         finally:
             c.close()
 

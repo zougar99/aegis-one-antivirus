@@ -101,16 +101,27 @@ def _check_script_abuse() -> Tuple[bool, Dict[str, Any]]:
 
 
 def _check_realtime_smoke() -> Tuple[bool, Dict[str, Any]]:
-    from realtime_monitor import RealTimeMonitor
+    import realtime_monitor as rt
 
-    mon = RealTimeMonitor()
+    watch_available = bool(getattr(rt, "_WATCHDOG_AVAILABLE", False))
+    mon = rt.RealTimeMonitor()
     try:
         mon.start_monitoring()
         st = mon.get_status()
         path_count = int(st.get("path_count") or 0)
         fail_closed = bool(st.get("fail_closed", False))
+        # The baseline watchdog is optional: without `watchdog` installed the
+        # monitor degrades to "stub" mode. That is a real capability gap, so we
+        # report it explicitly instead of failing the release gate on a missing
+        # optional dependency.
         ok = path_count >= 1 and mon.is_monitoring
-        return ok, {"path_count": path_count, "fail_closed": fail_closed}
+        return ok, {
+            "path_count": path_count,
+            "watchdog_available": watch_available,
+            "mode": st.get("mode"),
+            "fail_closed": fail_closed,
+            "note": "" if watch_available else "watchdog not installed; monitor runs in stub mode",
+        }
     finally:
         try:
             mon.stop_monitoring()

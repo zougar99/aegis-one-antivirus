@@ -170,6 +170,16 @@ class QuarantineManager:
             pass
         return items
 
+    def _write_meta(self, path: str, meta: Dict[str, Any]) -> None:
+        """Persist the JSON sidecar for a (restored) quarantine item."""
+        try:
+            sidecar = path + ".meta.json"
+            with open(sidecar, "w", encoding="utf-8") as f:
+                json.dump(meta, f, ensure_ascii=False, indent=2)
+        except Exception:
+            # Sidecar write is best-effort; never block a restore on it.
+            pass
+
     def _read_meta(self, quarantine_path: str) -> Dict[str, Any]:
         mp = quarantine_path + ".meta.json"
         if os.path.isfile(mp):

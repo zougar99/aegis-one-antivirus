@@ -33,8 +33,12 @@ class AntivirusEngine:
         score = int(raw.get("risk_score") or 0)
         thr = self._threat_threshold()
         is_threat = bool(raw.get("is_threat")) or score >= thr
-        details = list(raw.get("details") or [])
-        threat = raw.get("threat")
+        # deep_system_scan returns "reasons" (and "threats" as an alias).
+        # Older code looked for "details"/"threat" and silently dropped all
+        # detection evidence from the UI and the fusion layer.
+        details = list(raw.get("reasons") or raw.get("details") or raw.get("threats") or [])
+        threat = raw.get("threat_name") or raw.get("threat")
+        evidence = list(raw.get("evidence") or [])
 
         eff = max(score, thr) if is_threat and score < thr else score
         return {
@@ -42,6 +46,7 @@ class AntivirusEngine:
             "is_threat": is_threat,
             "detection_method": "signature_heuristic",
             "reasons": details[:24],
+            "evidence": evidence[:16],
             "threat_name": threat or (f"Suspicious.Heuristic.{score}" if is_threat else None),
         }
 

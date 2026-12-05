@@ -17,8 +17,8 @@ import time
 def create_tray_for_app(root) -> object:
     """Create system tray icon for the antivirus application."""
     try:
-        from pystray import MenuItem, Menu
-        import PIL.Image
+        from pystray import Icon, MenuItem, Menu
+        from PIL import Image
         
         # Try to load the application icon
         icon_path = None
@@ -38,8 +38,7 @@ def create_tray_for_app(root) -> object:
         # Create a simple default icon if none found
         if icon_path is None:
             # Create a simple surface
-            from PIL import Image
-            img = Image.new('RGB', (64, 64), color='blue')
+            img = Image.new('RGB', (64, 64), color='#2DD4BF')
             icon_path = img
         
         def on_quit(icon, item):
@@ -56,7 +55,9 @@ def create_tray_for_app(root) -> object:
             MenuItem('Quit', on_quit),
         )
         
-        icon = pystray.Icon("Aegis One", icon_path, "Aegis One Antivirus", menu)
+        icon = Icon("Aegis One", icon_path, "Aegis One Antivirus", menu)
+        # Run the tray event loop on a daemon thread so callers can keep using Tk.
+        threading.Thread(target=icon.run, daemon=True).start()
         return icon
         
     except ImportError:
