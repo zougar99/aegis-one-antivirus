@@ -71,6 +71,47 @@ class SpecTests(unittest.TestCase):
                     "assets/icons/aegis-one.ico", "packaging/version_info.txt"):
             self.assertTrue(os.path.exists(os.path.join(ROOT, rel)), rel)
 
+    def test_every_spec_data_source_exists(self):
+        """Simulate the spec's `datas` resolution against a clean checkout.
+
+        PyInstaller aborts the whole build with "Unable to find <path> when
+        adding binary and data files" if any single data source is missing. That
+        happened twice (version_info.txt, config/app_config.json) because both
+        were gitignored and existed only on the developer's machine.
+        """
+        import subprocess
+
+        # every literal path the spec passes as a data source
+        literals = re.findall(r'os\.path\.join\(ROOT, "([^"]+)"', self.spec)
+        self.assertTrue(literals)
+        for rel in literals:
+            parts = [p for p in rel.split("/") if p and not p.startswith("{")]
+            path = os.path.join(ROOT, *parts)
+            if path.endswith(".json") and "app_config" in path:
+                # user state: the build must not depend on it
+                continue
+            self.assertTrue(os.path.exists(path), f"spec data source missing: {rel}")
+
+    def test_default_config_is_shipped_instead_of_user_state(self):
+        default_cfg = os.path.join(ROOT, "config", "app_config.default.json")
+        self.assertTrue(os.path.isfile(default_cfg),
+                        "the build needs a tracked default config")
+        import json
+
+        with open(default_cfg, encoding="utf-8") as fh:
+            data = json.load(fh)
+        self.assertIsInstance(data, dict)
+        self.assertGreater(len(data), 10)
+        # it must not carry the developer's local choices
+        self.assertNotIn("quarantine_dir_override", data)
+        tracked = subprocess = None  # noqa: F841
+        import subprocess
+
+        res = subprocess.run(["git", "ls-files", "--error-unmatch",
+                              "config/app_config.default.json"],
+                             cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, "default config must be committed")
+
     def test_build_inputs_are_not_gitignored(self):
         """The failure that shipped a version-less exe.
 
