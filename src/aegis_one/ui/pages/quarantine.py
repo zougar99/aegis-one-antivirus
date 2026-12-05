@@ -118,6 +118,8 @@ class QuarantinePage(QWidget):
         refresh = QPushButton("  Refresh")
         refresh.setIcon(icons.icon("refresh", T.TEXT, 15))
         refresh.clicked.connect(self.refresh)
+        self.enc_pill = Pill("encryption: checking…", "neutral", dot=False)
+        header.add_action(self.enc_pill)
         header.add_action(refresh)
         root.addWidget(header)
 
@@ -197,6 +199,12 @@ class QuarantinePage(QWidget):
         self.tile_restored.set_value(len(restored))
         self.tile_deleted.set_value(len(deleted))
         self.tile_size.set_value(self._fmt_bytes(total))
+        try:
+            import quarantine_crypto as qc
+
+            self.enc_pill.set(qc.status_text(), "success" if qc.available() else "danger")
+        except Exception:
+            self.enc_pill.set("encryption state unknown", "neutral")
         if err:
             self.tile_active.set_caption(f"DB error: {err}")
         self._render()
