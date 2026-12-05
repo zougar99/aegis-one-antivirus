@@ -235,8 +235,12 @@ class StatTile(QFrame):
         self.icon.setPixmap(icons.pixmap(ico, fg, 18))
         self.icon.setStyleSheet(f"background:{bg}; border-radius:9px;")
 
-    def set_value(self, value) -> None:
+    def set_value(self, value, tone: Optional[str] = None) -> None:
+        """Update the metric; optionally recolour it (success/warning/danger/...)."""
         self.value.setText(str(value))
+        if tone:
+            fg, _ = SEMANTIC.get(tone, SEMANTIC["neutral"])
+            self.value.setStyleSheet(f"font-size:28px; font-weight:700; color:{fg};")
 
     def set_caption(self, text: str) -> None:
         self.caption.setText(text)
@@ -419,8 +423,11 @@ class EmptyState(QWidget):
         t = label(title, "H3" if not compact else "Body")
         t.setAlignment(Qt.AlignCenter)
         lay.addWidget(t)
+        self._title_label = t
+        self._message_label = None
         if message:
             m = label(message, "Muted", wrap=True)
+            self._message_label = m
             m.setAlignment(Qt.AlignCenter)
             m.setWordWrap(True)
             # Fill the container width (capped for readability) so Qt has a real
@@ -435,6 +442,14 @@ class EmptyState(QWidget):
             m.setSizePolicy(pol)
             m.setMinimumHeight(34 if not compact else 0)
             lay.addWidget(m, 0, Qt.AlignHCenter)
+
+
+    def set_state(self, title: str, message: str = "") -> None:
+        """Re-use an existing empty state (e.g. after filtering removes all rows)."""
+        self._title_label.setText(title)
+        if self._message_label is not None:
+            self._message_label.setText(message)
+            self._message_label.setVisible(bool(message))
 
 
 # ---------------------------------------------------------------- controls ---
