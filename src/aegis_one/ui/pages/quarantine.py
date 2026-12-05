@@ -1,138 +1,333 @@
+"""Quarantine — isolated files with integrity state and explicit actions.
+
+Safety rules surfaced in the UI (and enforced by the backend):
+- Restore verifies SHA-256 before moving the file back.
+- Restore refuses to overwrite an existing file.
+- Delete asks for confirmation and is logged as an audit event.
+- Every record shows whether it is still quarantined, restored or deleted.
+"""
+
+from __future__ import annotations
+
 import json
 import os
+from typing import Any, Dict, List
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton,
-    QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget
+    QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
+    QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QTableWidget,
+    QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from ..components.common import make_card
-from ..services.backend import delete_quarantine, get_quarantine, is_safe_path, restore_quarantine
+from ..components.common import (
+    style_table,
+    EmptyState, PageHeader, Pill, StatTile, label, make_card,
+)
+from ..theme import icons
+from ..theme import tokens as T
 
 
-class DetailDialog(QDialog):
-    def __init__(self, data, parent=None):
+class QuarantineDetailDialog(QDialog):
+    def __init__(self, row: Dict[str, Any], parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Quarantine Details")
-        self.resize(720, 480)
+        self.setWindowTitle("Quarantine item")
+        self.resize(720, 560)
         lay = QVBoxLayout(self)
-        t = QTextEdit(); t.setReadOnly(True)
-        t.setPlainText(json.dumps(data, indent=2, ensure_ascii=False))
-        lay.addWidget(t)
-        b = QPushButton("Close"); b.clicked.connect(self.accept); lay.addWidget(b, 0, 2)
+        lay.setContentsMargins(20, 18, 20, 18)
+        lay.setSpacing(12)
+        head = QHBoxLayout()
+        head.addWidget(label(os.path.basename(str(row.get("original_path", "item"))), "H2"), 1)
+        state = "quarantined"
+        if row.get("restored_at"):
+            state = "restored"
+        elif row.get("deleted_at"):
+            state = "deleted"
+        tone = {"quarantined": "warning", "restored": "info", "deleted": "neutral"}[state]
+        head.addWidget(Pill(state.title(), tone, dot=False))
+        lay.addLayout(head)
+
+        box = QFrame()
+        box.setObjectName("CardFlat")
+        gl = QVBoxLayout(box)
+        gl.setContentsMargins(14, 12, 14, 12)
+        gl.setSpacing(4)
+        fields = [
+            ("Original path", str(row.get("original_path", "—"))),
+            ("Quarantine path", str(row.get("quarantine_path", "—"))),
+            ("Threat", str(row.get("threat_name") or row.get("reason") or "—")),
+            ("Type", str(row.get("threat_type") or "—")),
+            ("Score", str(row.get("score", "—"))),
+            ("Size", f"{row.get('size', 0)} bytes"),
+            ("SHA-256 (before)", str(row.get("sha256") or "—")),
+            ("SHA-256 (after)", str(row.get("sha256_after") or "—")),
+            ("Quarantined at", str(row.get("ts", "—"))),
+            ("Restored at", str(row.get("restored_at") or "—")),
+            ("Deleted at", str(row.get("deleted_at") or "—")),
+        ]
+        for k, v in fields:
+            r = QHBoxLayout()
+            kl = label(k, "Muted")
+            kl.setFixedWidth(150)
+            r.addWidget(kl)
+            vl = label(v, "Body", wrap=True)
+            vl.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            r.addWidget(vl, 1)
+            gl.addLayout(r)
+        lay.addWidget(box)
+
+        lay.addWidget(label("Raw metadata", "H3"))
+        raw = QPlainTextEdit()
+        raw.setObjectName("Code")
+        raw.setReadOnly(True)
+        meta = row.get("metadata_json")
+        try:
+            meta = json.dumps(json.loads(meta), indent=2, ensure_ascii=False) if meta else "{}"
+        except Exception:
+            pass
+        raw.setPlainText(str(meta or "{}"))
+        lay.addWidget(raw, 1)
+        b = QPushButton("Close")
+        b.clicked.connect(self.accept)
+        lay.addWidget(b, 0, Qt.AlignRight)
 
 
 class QuarantinePage(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._rows = []
-        root = QVBoxLayout(self)
-        root.setContentsMargins(24, 24, 24, 24)
-        root.setSpacing(16)
-        root.addWidget(QLabel("<span style='font-size:24px;font-weight:700'>Quarantine</span>"))
+        self._rows: List[Dict[str, Any]] = []
+        self._filtered: List[Dict[str, Any]] = []
 
-        card, cl = make_card()
-        top = QHBoxLayout()
-        top.addWidget(QLabel("Quarantined Files (backend database)"))
-        top.addStretch(1)
-        self.refresh_btn = QPushButton("Refresh")
-        self.details_btn = QPushButton("View Details")
-        self.restore_btn = QPushButton("Restore File")
-        self.delete_btn = QPushButton("Permanently Delete")
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        outer.addWidget(scroll)
+        content = QWidget()
+        content.setObjectName("PageBody")
+        scroll.setWidget(content)
+        root = QVBoxLayout(content)
+        root.setContentsMargins(28, 24, 28, 28)
+        root.setSpacing(18)
+
+        header = PageHeader(
+            "Quarantine",
+            "Isolated files. Restores are integrity-checked; deletes are permanent and audited.",
+        )
+        refresh = QPushButton("  Refresh")
+        refresh.setIcon(icons.icon("refresh", T.TEXT, 15))
+        refresh.clicked.connect(self.refresh)
+        self.enc_pill = Pill("encryption: checking…", "neutral", dot=False)
+        header.add_action(self.enc_pill)
+        header.add_action(refresh)
+        root.addWidget(header)
+
+        tiles = QHBoxLayout()
+        tiles.setSpacing(12)
+        self.tile_active = StatTile("In quarantine", "0", "isolated files", tone="warning", icon="box")
+        self.tile_restored = StatTile("Restored", "0", "integrity verified", tone="info", icon="restore")
+        self.tile_deleted = StatTile("Deleted", "0", "permanent", tone="neutral", icon="trash")
+        self.tile_size = StatTile("Total isolated", "0 B", "on disk", tone="accent", icon="database")
+        for t in (self.tile_active, self.tile_restored, self.tile_deleted, self.tile_size):
+            tiles.addWidget(t)
+        root.addLayout(tiles)
+
+        card, body = make_card("Quarantined files", "Newest first", icon="box")
+        bar = QHBoxLayout()
+        bar.setSpacing(10)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search path, threat or SHA-256…")
+        self.search.textChanged.connect(self._render)
+        bar.addWidget(self.search, 1)
+        self.state_filter = QComboBox()
+        self.state_filter.addItems(["All states", "Quarantined", "Restored", "Deleted"])
+        self.state_filter.currentTextChanged.connect(self._render)
+        bar.addWidget(self.state_filter)
+        self.details_btn = QPushButton("  Details")
+        self.details_btn.setIcon(icons.icon("info", T.TEXT, 15))
+        self.details_btn.clicked.connect(self.show_details)
+        bar.addWidget(self.details_btn)
+        self.restore_btn = QPushButton("  Restore")
+        self.restore_btn.setIcon(icons.icon("restore", T.TEXT, 15))
+        self.restore_btn.clicked.connect(self.restore_selected)
+        bar.addWidget(self.restore_btn)
+        self.delete_btn = QPushButton("  Delete")
         self.delete_btn.setObjectName("Danger")
-        self.export_btn = QPushButton("Export Report")
-        for b in [self.refresh_btn, self.details_btn, self.restore_btn, self.delete_btn, self.export_btn]:
-            top.addWidget(b)
-        cl.addLayout(top)
+        self.delete_btn.setIcon(icons.icon("trash", T.DANGER, 15))
+        self.delete_btn.clicked.connect(self.delete_selected)
+        bar.addWidget(self.delete_btn)
+        self.export_btn = QPushButton("  Export")
+        self.export_btn.setIcon(icons.icon("download", T.TEXT, 15))
+        self.export_btn.clicked.connect(self._export)
+        bar.addWidget(self.export_btn)
+        body.addLayout(bar)
 
         self.table = QTableWidget(0, 7)
-        self.table.setHorizontalHeaderLabels(["ID", "Date", "Original Path", "Quarantine Path", "SHA256", "Reason", "Status"])
+        self.table.setHorizontalHeaderLabels(
+            ["State", "Original file", "Threat", "Size", "SHA-256 (short)", "Quarantined", "ID"]
+        )
         self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.verticalHeader().setVisible(False)
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
-        cl.addWidget(self.table)
-        self.status = QLabel("")
-        self.status.setObjectName("Muted")
-        self.status.setWordWrap(True)
-        cl.addWidget(self.status)
-        root.addWidget(card, 1)
+        self.table.setMinimumHeight(330)
+        self.table.doubleClicked.connect(lambda _: self.show_details())
+        style_table(self.table)
+        body.addWidget(self.table)
 
-        self.refresh_btn.clicked.connect(self.refresh)
-        self.details_btn.clicked.connect(self.show_details)
-        self.restore_btn.clicked.connect(self.restore_selected)
-        self.delete_btn.clicked.connect(self.delete_selected)
-        self.export_btn.clicked.connect(self.export_report)
+        self.empty = EmptyState(
+            "box", "Quarantine is empty",
+            "Files sent here are hashed, renamed and isolated. Quarantine one from Threat Detection.",
+            "neutral", compact=True,
+        )
+        body.addWidget(self.empty)
+        root.addWidget(card)
+        root.addStretch(1)
         self.refresh()
 
-    def refresh(self):
-        self._rows, err = get_quarantine(300)
-        self.table.setRowCount(0)
-        for r in self._rows:
-            row = self.table.rowCount()
-            self.table.insertRow(row)
-            status = "restored" if r.get("restored_at") else "deleted" if r.get("deleted_at") else "quarantined"
-            vals = [r.get("id",""), r.get("ts",""), r.get("original_path",""), r.get("quarantine_path",""),
-                    r.get("sha256",""), r.get("reason", r.get("threat_name","")), status]
-            for c,v in enumerate(vals):
-                self.table.setItem(row, c, QTableWidgetItem(str(v)))
-        self.status.setText(f"{len(self._rows)} record(s)." + (f" Error: {err}" if err else ""))
+    def refresh(self) -> None:
+        from ..services.backend import get_quarantine
 
-    def _selected(self):
-        row = self.table.currentRow()
-        if row < 0: return None
-        id_item = self.table.item(row, 0)
-        if not id_item: return None
+        self._rows, err = get_quarantine(500)
+        self._rows = self._rows or []
+        active = [r for r in self._rows if not r.get("restored_at") and not r.get("deleted_at")]
+        restored = [r for r in self._rows if r.get("restored_at")]
+        deleted = [r for r in self._rows if r.get("deleted_at")]
+        total = sum(int(r.get("size") or 0) for r in active)
+        self.tile_active.set_value(len(active))
+        self.tile_restored.set_value(len(restored))
+        self.tile_deleted.set_value(len(deleted))
+        self.tile_size.set_value(self._fmt_bytes(total))
         try:
-            item_id = int(id_item.text())
+            import quarantine_crypto as qc
+
+            self.enc_pill.set(qc.status_text(), "success" if qc.available() else "danger")
         except Exception:
-            return None
-        return next((r for r in self._rows if int(r.get("id",-1)) == item_id), None)
+            self.enc_pill.set("encryption state unknown", "neutral")
+        if err:
+            self.tile_active.set_caption(f"DB error: {err}")
+        self._render()
 
-    def show_details(self):
-        r = self._selected()
-        if r: DetailDialog(r, self).exec()
+    @staticmethod
+    def _fmt_bytes(n: int) -> str:
+        for unit in ("B", "KB", "MB", "GB"):
+            if n < 1024 or unit == "GB":
+                return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+            n /= 1024.0
+        return f"{n} B"
 
-    def restore_selected(self):
-        r = self._selected()
-        if not r: return
-        if r.get("restored_at") or r.get("deleted_at"):
-            QMessageBox.information(self, "Aegis One", "Item is not in quarantined state.")
+    def _state_of(self, r: Dict[str, Any]) -> str:
+        if r.get("restored_at"):
+            return "Restored"
+        if r.get("deleted_at"):
+            return "Deleted"
+        return "Quarantined"
+
+    def _render(self) -> None:
+        q = self.search.text().strip().lower()
+        filt = self.state_filter.currentText()
+        rows = self._rows
+        if q:
+            rows = [r for r in rows if q in json.dumps(r, ensure_ascii=False, default=str).lower()]
+        if filt != "All states":
+            rows = [r for r in rows if self._state_of(r) == filt]
+        self._filtered = rows
+        self.table.setRowCount(0)
+        for r in rows[:400]:
+            i = self.table.rowCount()
+            self.table.insertRow(i)
+            state = self._state_of(r)
+            from PySide6.QtGui import QColor
+
+            color = {"Quarantined": T.WARNING, "Restored": T.ACCENT2, "Deleted": T.TEXT3}[state]
+            st_item = QTableWidgetItem(state)
+            st_item.setForeground(QColor(color))
+            vals = [
+                st_item,
+                QTableWidgetItem(str(r.get("original_path", "—"))),
+                QTableWidgetItem(str(r.get("threat_name") or r.get("reason") or "—")),
+                QTableWidgetItem(self._fmt_bytes(int(r.get("size") or 0))),
+                QTableWidgetItem((str(r.get("sha256") or "")[:16] + "…") if r.get("sha256") else "—"),
+                QTableWidgetItem(str(r.get("ts", "")).replace("T", " ")),
+                QTableWidgetItem(str(r.get("id", ""))),
+            ]
+            for c, item in enumerate(vals):
+                self.table.setItem(i, c, item)
+        self.table.setVisible(bool(rows))
+        self.empty.setVisible(not rows)
+
+    def _selected(self) -> Dict[str, Any]:
+        i = self.table.currentRow()
+        if i < 0 or i >= len(self._filtered):
+            return {}
+        return self._filtered[i]
+
+    def show_details(self) -> None:
+        row = self._selected()
+        if row:
+            QuarantineDetailDialog(row, self).exec()
+
+    def restore_selected(self) -> None:
+        row = self._selected()
+        if not row:
+            QMessageBox.information(self, "Aegis One", "Select a quarantined file first.")
             return
-        orig = str(r.get("original_path",""))
-        if not is_safe_path(orig):
-            QMessageBox.warning(self, "Aegis One", "Unsafe original path detected. Restore blocked.")
+        if self._state_of(row) != "Quarantined":
+            QMessageBox.information(self, "Aegis One", "Only items still in quarantine can be restored.")
             return
-        if QMessageBox.warning(self, "Aegis One",
-            f"Restore this file?\n\n{orig}\n\nOnly restore if you trust this file. Integrity will be checked by backend.",
-            QMessageBox.Yes | QMessageBox.No) != QMessageBox.Yes:
+        orig = str(row.get("original_path", ""))
+        if QMessageBox.warning(
+            self, "Aegis One",
+            f"Restore this file?\n\n{orig}\n\n"
+            "Restoring puts the file back on disk. Only restore files you trust.\n"
+            "Integrity is verified before the move.",
+            QMessageBox.Yes | QMessageBox.No,
+        ) != QMessageBox.Yes:
             return
-        res = restore_quarantine(int(r["id"]))
+        from ..services.backend import restore_quarantine
+
+        res = restore_quarantine(int(row["id"]))
         if res.get("ok"):
-            QMessageBox.information(self, "Aegis One", f"Restored: {res.get('restored_to', orig)}")
+            win = self.window()
+            if hasattr(win, "notify"):
+                win.notify(f"Restored: {res.get('restored_to')}", "info")
+            QMessageBox.information(self, "Aegis One", f"Restored to:\n{res.get('restored_to')}")
         else:
-            QMessageBox.warning(self, "Aegis One", f"Restore failed: {res.get('error')}")
+            QMessageBox.warning(self, "Aegis One", f"Restore failed:\n{res.get('error')}")
         self.refresh()
 
-    def delete_selected(self):
-        r = self._selected()
-        if not r: return
-        if QMessageBox.warning(self, "Aegis One",
-            f"Permanently delete quarantined item #{r.get('id')}?\n\nThis cannot be undone.",
-            QMessageBox.Yes | QMessageBox.No) != QMessageBox.Yes:
+    def delete_selected(self) -> None:
+        row = self._selected()
+        if not row or self._state_of(row) == "Deleted":
+            QMessageBox.information(self, "Aegis One", "Select a quarantined file first.")
             return
-        res = delete_quarantine(int(r["id"]))
+        if QMessageBox.warning(
+            self, "Aegis One",
+            f"Permanently delete item #{row.get('id')}?\n\nThis cannot be undone.",
+            QMessageBox.Yes | QMessageBox.No,
+        ) != QMessageBox.Yes:
+            return
+        from ..services.backend import delete_quarantine
+
+        res = delete_quarantine(int(row["id"]))
         if res.get("ok"):
-            QMessageBox.information(self, "Aegis One", "Quarantined item deleted.")
+            win = self.window()
+            if hasattr(win, "notify"):
+                win.notify("Quarantined file deleted", "warning")
         else:
-            QMessageBox.warning(self, "Aegis One", f"Delete failed: {res.get('error')}")
+            QMessageBox.warning(self, "Aegis One", f"Delete failed:\n{res.get('error')}")
         self.refresh()
 
-    def export_report(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Export quarantine report", "quarantine_report.json", "JSON (*.json)")
-        if not path: return
+    def _export(self) -> None:
+        if not self._filtered:
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Export quarantine report", "quarantine.json", "JSON (*.json)")
+        if not path:
+            return
         try:
             with open(path, "w", encoding="utf-8") as f:
-                json.dump(self._rows, f, indent=2, ensure_ascii=False)
-            QMessageBox.information(self, "Aegis One", f"Exported: {path}")
-        except Exception as e:
-            QMessageBox.warning(self, "Aegis One", str(e))
+                json.dump(self._filtered, f, indent=2, ensure_ascii=False)
+            QMessageBox.information(self, "Aegis One", f"Exported {len(self._filtered)} record(s).")
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Aegis One", str(exc))

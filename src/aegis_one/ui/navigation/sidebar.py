@@ -1,12 +1,26 @@
-from dataclasses import dataclass
+"""Sidebar navigation for Aegis One.
 
-from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QPoint, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
+Design intent:
+- Sections keep 14 destinations scannable (Protection / Security / Management).
+- Collapsible to an icon rail (76px) with animated width and tooltips.
+- Active item gets an accent-tinted pill + 3px accent bar (not colour alone,
+  so it survives colour-blindness and low-contrast monitors).
+- Each item can surface a status chip ("Partial", "Coming Soon") so the UI is
+  honest about capability without opening the page.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Dict, List, Optional
+
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QSize, Qt, Signal
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton,
-    QToolButton, QVBoxLayout, QWidget
+    QFrame, QHBoxLayout, QLabel, QSizePolicy, QToolButton, QVBoxLayout, QWidget,
 )
 
+from ..theme import icons
 from ..theme import tokens as T
 
 
@@ -15,185 +29,223 @@ class NavEntry:
     key: str
     label: str
     section: str
-    icon: str  # icon key
-    status: str = ""  # e.g. "Coming Soon", "Partial"
+    icon: str
+    status: str = ""  # "Partial" | "Coming Soon" | ""
+    count: int = 0  # live badge count, filled by the shell
 
 
-def _icon_pixmap(kind: str, color: str, size: int = 20) -> QPixmap:
-    pm = QPixmap(size, size)
-    pm.fill(Qt.transparent)
-    p = QPainter(pm)
-    p.setRenderHint(QPainter.Antialiasing)
-    pen = QPen(QColor(color))
-    pen.setWidthF(1.8)
-    p.setPen(pen)
-    p.setBrush(Qt.NoBrush)
-    m = 3
-    # simple vector-style glyphs
-    if kind == "shield":
-        p.drawRoundedRect(m, m, size-2*m, size-2*m, 4, 4)
-        p.drawLine(size//2, m+3, size//2, size-m-3)
-    elif kind == "pulse":
-        pts = [(m, size//2), (7, size//2), (9, 5), (12, size-5), (14, size//2), (size-m, size//2)]
-        for a, b in zip(pts, pts[1:]): p.drawLine(*a, *b)
-    elif kind == "scan":
-        p.drawEllipse(m, m, size-2*m, size-2*m); p.drawLine(size-6, size-6, size-m, size-m)
-    elif kind == "threat":
-        p.drawLine(size//2, m, size-m, size-m); p.drawLine(size-m, size-m, m, size-m); p.drawLine(m, size-m, size//2, m)
-        p.drawLine(size//2, 7, size//2, 12); p.drawPoint(size//2, 14)
-    elif kind == "box":
-        p.drawRect(m, m+3, size-2*m, size-2*m-3); p.drawLine(m, m+6, size-m, m+6)
-    elif kind == "firewall":
-        p.drawRect(m, m, size-2*m, size-2*m); p.drawLine(size//2, m, size//2, size-m); p.drawLine(m, size//2, size-m, size//2)
-    elif kind == "network":
-        p.drawEllipse(m, m, 5, 5); p.drawEllipse(size-m-5, m, 5, 5); p.drawEllipse(size//2-2, size-m-5, 5, 5)
-        p.drawLine(m+4, m+4, size//2, size-m-4); p.drawLine(size-m-4, m+4, size//2, size-m-4)
-    elif kind == "privacy":
-        p.drawRoundedRect(m+2, 7, size-2*m-4, size-m-9, 2, 2); p.drawArc(m+4, m, size-2*m-8, 10, 0, 180*16)
-    elif kind == "health":
-        p.drawPolyline([QPoint(m, 12), QPoint(7, 12), QPoint(9, 7), QPoint(12, 14), QPoint(14, 10), QPoint(size-m, 10)])
-    elif kind == "calendar":
-        p.drawRect(m, m+2, size-2*m, size-2*m-2); p.drawLine(m, m+6, size-m, m+6)
-    elif kind == "report":
-        p.drawRect(m+1, m, size-2*m-2, size-2*m); p.drawLine(m+4, 7, size-m-4, 7); p.drawLine(m+4, 11, size-m-4, 11)
-    elif kind == "bell":
-        p.drawRoundedRect(m+3, m+2, size-2*m-6, size-2*m-6, 4, 4); p.drawLine(size//2, size-m-2, size//2, size-m)
-    elif kind == "settings":
-        p.drawEllipse(size//2-3, size//2-3, 6, 6); p.drawEllipse(m+1, m+1, size-2*m-2, size-2*m-2)
-    elif kind == "about":
-        p.drawEllipse(m, m, size-2*m, size-2*m); p.drawLine(size//2, 8, size//2, 13); p.drawPoint(size//2, 6)
-    else:
-        p.drawEllipse(m, m, size-2*m, size-2*m)
-    p.end()
-    return pm
+class NavItem(QToolButton):
+    def __init__(self, entry: NavEntry, parent=None):
+        super().__init__(parent)
+        self.entry = entry
+        self.setObjectName("NavItem")
+        self.setCheckable(True)
+        self.setAutoExclusive(False)
+        self.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setMinimumHeight(36)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setText("   " + entry.label.replace("&", "&&"))
+        self.setToolTip(entry.label + (f" — {entry.status}" if entry.status else ""))
+        self.setIcon(QIconCache.get(entry.icon, T.TEXT2, 18))
+        self.setIconSize(QSize(18, 18))
+        self._active = False
+        self.setProperty("itemKey", entry.key)
+
+    def set_active(self, active: bool) -> None:
+        if active == self._active:
+            return
+        self._active = active
+        self.setChecked(active)
+        self.setIcon(QIconCache.get(self.entry.icon, T.ACCENT if active else T.TEXT2, 18))
+        self.setProperty("active", "true" if active else "false")
+        self.style().unpolish(self)
+        self.style().polish(self)
+
+    def set_badge(self, count: int) -> None:
+        """Show a live count next to the label (e.g. findings, quarantined files)."""
+        self.entry.count = int(count)
+        self._apply_text()
+
+    def _apply_text(self) -> None:
+        base = self.entry.label.replace("&", "&&")
+        if getattr(self.entry, "count", 0):
+            self.setToolTip(f"{self.entry.label} — {self.entry.count} new")
+            if not self.property("compact"):
+                self.setText(f"   {base}   ({self.entry.count})")
+        else:
+            self.setToolTip(self.entry.label + (f" — {self.entry.status}" if self.entry.status else ""))
+            if not self.property("compact"):
+                self.setText("   " + base)
+
+    def set_compact(self, compact: bool) -> None:
+        self.setProperty("compact", "true" if compact else "false")
+        if compact:
+            self.setToolButtonStyle(Qt.ToolButtonIconOnly)
+            self.setText("")
+            self.setToolTip(self.entry.label + (f" — {self.entry.status}" if self.entry.status else ""))
+        else:
+            self.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+            self._apply_text()
+
+
+# Small icon cache: avoids re-rendering the same glyph hundreds of times.
+class QIconCache:
+    _cache: Dict[tuple, object] = {}
+
+    @classmethod
+    def get(cls, kind: str, color: str, size: int = 18):
+        key = (kind, color, size)
+        if key not in cls._cache:
+            cls._cache[key] = icons.icon(kind, color, size)
+        return cls._cache[key]
 
 
 class Sidebar(QFrame):
-    navigate = Signal(str)  # key
+    navigate = Signal(str)
+    toggled = Signal(bool)  # True = expanded
 
-    def __init__(self, entries: list[NavEntry], parent=None):
+    def __init__(self, entries: List[NavEntry], parent=None):
         super().__init__(parent)
         self.setObjectName("Sidebar")
-        self._expanded_width = 260
-        self._collapsed_width = 72
-        self._expanded = True
         self._entries = entries
-        self._buttons: dict[str, QToolButton] = {}
+        self._items: Dict[str, NavItem] = {}
+        self._section_labels: List[QLabel] = []
+        self._expanded = True
+        self._expanded_width = T.SIDEBAR_WIDTH
+        self._collapsed_width = T.SIDEBAR_COLLAPSED
 
-        self.setMinimumWidth(self._collapsed_width)
-        self.setMaximumWidth(self._expanded_width)
-
+        self.setFixedWidth(self._expanded_width)
         root = QVBoxLayout(self)
-        root.setContentsMargins(10, 14, 10, 14)
-        root.setSpacing(8)
+        root.setContentsMargins(12, 16, 12, 12)
+        root.setSpacing(4)
 
-        # Header
-        head = QHBoxLayout()
-        self.brand_box = QVBoxLayout()
+        # ---- brand ----
+        brand = QHBoxLayout()
+        brand.setSpacing(10)
+        self.logo = QLabel()
+        self.logo.setPixmap(icons.pixmap("shield-check", T.ACCENT, 24))
+        self.logo.setFixedSize(26, 26)
+        brand.addWidget(self.logo, 0, Qt.AlignVCenter)
+        self.brand_col = QVBoxLayout()
+        self.brand_col.setSpacing(0)
         self.brand = QLabel("AEGIS ONE")
-        self.brand.setStyleSheet(f"font-size:18px; font-weight:800; color:{T.ACCENT}; letter-spacing:1px;")
-        self.subtitle = QLabel("Antivirus")
-        self.subtitle.setObjectName("Muted")
-        self.brand_box.addWidget(self.brand)
-        self.brand_box.addWidget(self.subtitle)
-        head.addLayout(self.brand_box, 1)
-        self.toggle_btn = QPushButton("≡")
-        self.toggle_btn.setFixedSize(34, 34)
-        self.toggle_btn.setToolTip("Collapse/Expand sidebar")
-        self.toggle_btn.clicked.connect(self.toggle)
-        head.addWidget(self.toggle_btn, 0, Qt.AlignTop)
-        root.addLayout(head)
+        self.brand.setStyleSheet(
+            f"color:{T.TEXT}; font-size:15px; font-weight:800; letter-spacing:1.6px;"
+        )
+        self.brand_sub = QLabel("Endpoint Security")
+        self.brand_sub.setStyleSheet(f"color:{T.TEXT3}; font-size:{T.FS_MICRO}px; letter-spacing:.4px;")
+        self.brand_col.addWidget(self.brand)
+        self.brand_col.addWidget(self.brand_sub)
+        brand.addLayout(self.brand_col, 1)
+        self.collapse_btn = QToolButton()
+        self.collapse_btn.setObjectName("IconBtn")
+        self.collapse_btn.setCursor(Qt.PointingHandCursor)
+        self.collapse_btn.setIcon(icons.icon("panel-collapse", T.TEXT3, 16))
+        self.collapse_btn.setToolTip("Collapse sidebar")
+        self.collapse_btn.setFixedSize(26, 26)
+        self.collapse_btn.clicked.connect(self.toggle)
+        brand.addWidget(self.collapse_btn, 0, Qt.AlignTop)
+        root.addLayout(brand)
+        root.addSpacing(14)
 
-        # Sections + items
-        self._section_labels = []
-        sections = []
+        # ---- nav sections ----
+        nav_host = QWidget()
+        nav_lay = QVBoxLayout(nav_host)
+        nav_lay.setContentsMargins(0, 0, 0, 0)
+        nav_lay.setSpacing(2)
+
+        seen: List[str] = []
         for e in entries:
-            if e.section not in sections:
-                sections.append(e.section)
-        for sec in sections:
-            sec_lbl = QLabel(sec)
-            sec_lbl.setStyleSheet(f"color:{T.TEXT2}; font-size:11px; font-weight:600; padding:8px 8px 2px 8px;")
-            root.addWidget(sec_lbl)
-            self._section_labels.append(sec_lbl)
+            if e.section not in seen:
+                seen.append(e.section)
+        for sec in seen:
+            sep = QLabel(sec.upper())
+            sep.setStyleSheet(
+                f"color:{T.TEXT3}; font-size:{T.FS_MICRO}px; font-weight:700;"
+                f"letter-spacing:1.3px; padding:12px 8px 4px 8px;"
+            )
+            nav_lay.addWidget(sep)
+            self._section_labels.append(sep)
             for e in [x for x in entries if x.section == sec]:
-                btn = QToolButton()
-                btn.setObjectName("NavBtn")
-                btn.setCheckable(True)
-                btn.setAutoExclusive(True)
-                btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-                btn.setIcon(QIcon(_icon_pixmap(e.icon, T.TEXT2)))
-                btn.setIconSize(QSize(20, 20))
-                btn.setText(f"  {e.label}")
-                btn.setCursor(Qt.PointingHandCursor)
-                btn.setMinimumHeight(38)
-                btn.setSizePolicy(btn.sizePolicy().horizontalPolicy(), btn.sizePolicy().verticalPolicy())
-                btn.setStyleSheet(self._btn_qss(False))
-                btn.setToolTip(f"{e.label}" + (f" — {e.status}" if e.status else ""))
-                btn.clicked.connect(lambda _=False, k=e.key: self._on_click(k))
-                btn.setFocusPolicy(Qt.StrongFocus)
-                root.addWidget(btn)
-                self._buttons[e.key] = btn
+                item = NavItem(e)
+                item.clicked.connect(lambda _=False, k=e.key: self._on_click(k))
+                nav_lay.addWidget(item)
+                self._items[e.key] = item
+        nav_lay.addStretch(1)
+        root.addWidget(nav_host, 1)
 
-        root.addStretch(1)
-        self.footer = QLabel("Honest status only")
-        self.footer.setObjectName("Muted")
-        self.footer.setWordWrap(True)
+        # ---- footer: honest status card ----
+        self.footer = QFrame()
+        self.footer.setObjectName("CardFlat")
+        fl = QVBoxLayout(self.footer)
+        fl.setContentsMargins(10, 9, 10, 9)
+        fl.setSpacing(4)
+        fh = QHBoxLayout()
+        fh.setSpacing(6)
+        self.footer_pill = QLabel("●  Limited")
+        self.footer_pill.setStyleSheet(
+            f"color:{T.WARNING}; font-size:{T.FS_TINY}px; font-weight:700;"
+        )
+        fh.addWidget(self.footer_pill, 1)
+        fl.addLayout(fh)
+        self.footer_text = QLabel("Signature baseline only.\nNo full endpoint protection.")
+        self.footer_text.setStyleSheet(f"color:{T.TEXT3}; font-size:{T.FS_MICRO}px;")
+        self.footer_text.setWordWrap(True)
+        fl.addWidget(self.footer_text)
         root.addWidget(self.footer)
 
-        self._anim = QPropertyAnimation(self, b"maximumWidth")
-        self._anim.setDuration(180)
-        self._anim.setEasingCurve(QEasingCurve.InOutCubic)
-        self._anim_min = QPropertyAnimation(self, b"minimumWidth")
-        self._anim_min.setDuration(180)
-        self._anim_min.setEasingCurve(QEasingCurve.InOutCubic)
+        self.version = QLabel("v2.7.1  ·  local-first")
+        self.version.setStyleSheet(f"color:{T.TEXT3}; font-size:{T.FS_MICRO}px; padding:8px 2px 0 2px;")
+        self.version.setAlignment(Qt.AlignCenter)
+        root.addWidget(self.version)
 
-    def _btn_qss(self, active: bool):
-        bg = T.ELEVATED if active else "transparent"
-        fg = T.ACCENT if active else T.TEXT2
-        border = f"1px solid {T.BORDER}" if active else "1px solid transparent"
-        return f"""
-        QToolButton#NavBtn {{
-            background:{bg}; color:{fg}; border:{border}; border-radius:8px;
-            padding:6px 10px; text-align:left; font-size:13px;
-        }}
-        QToolButton#NavBtn:hover {{ background:#182739; color:{T.TEXT}; }}
-        QToolButton#NavBtn:focus {{ border:1px solid {T.ACCENT2}; }}
-        """
+        self._anim = QPropertyAnimation(self, b"minimumWidth", self)
+        self._anim2 = QPropertyAnimation(self, b"maximumWidth", self)
+        for a in (self._anim, self._anim2):
+            a.setDuration(T.DUR_BASE)
+            a.setEasingCurve(QEasingCurve.InOutCubic)
 
-    def _on_click(self, key: str):
-        self.set_active(key)
+    # ------------------------------------------------------------------ API ---
+    def _on_click(self, key: str) -> None:
         self.navigate.emit(key)
 
-    def set_active(self, key: str):
-        for k, b in self._buttons.items():
-            active = k == key
-            b.setChecked(active)
-            b.setStyleSheet(self._btn_qss(active))
-            color = T.ACCENT if active else T.TEXT2
-            entry = next((e for e in self._entries if e.key == k), None)
-            if entry:
-                b.setIcon(QIcon(_icon_pixmap(entry.icon, color)))
+    def set_active(self, key: str) -> None:
+        for k, item in self._items.items():
+            item.set_active(k == key)
 
-    def toggle(self):
+    def set_badge(self, key: str, count: int) -> None:
+        item = self._items.get(key)
+        if item is not None:
+            item.set_badge(count)
+
+    def set_status_summary(self, text: str, tone: str = "warning", detail: str = "") -> None:
+        color = {"success": T.SUCCESS, "warning": T.WARNING, "danger": T.DANGER}.get(tone, T.TEXT2)
+        self.footer_pill.setText("●  " + text)
+        self.footer_pill.setStyleSheet(
+            f"color:{color}; font-size:{T.FS_TINY}px; font-weight:700;"
+        )
+        if detail:
+            self.footer_text.setText(detail)
+
+    def toggle(self) -> None:
         self._expanded = not self._expanded
         target = self._expanded_width if self._expanded else self._collapsed_width
-        for a in (self._anim, self._anim_min):
+        for a in (self._anim, self._anim2):
             a.stop()
             a.setStartValue(self.width())
             a.setEndValue(target)
             a.start()
         self.brand.setVisible(self._expanded)
-        self.subtitle.setVisible(self._expanded)
+        self.brand_sub.setVisible(self._expanded)
         self.footer.setVisible(self._expanded)
+        self.version.setVisible(self._expanded)
         for lbl in self._section_labels:
             lbl.setVisible(self._expanded)
-        for k, b in self._buttons.items():
-            entry = next((e for e in self._entries if e.key == k), None)
-            if self._expanded:
-                b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-                b.setText(f"  {entry.label if entry else k}")
-            else:
-                b.setToolButtonStyle(Qt.ToolButtonIconOnly)
-                b.setText("")
-                if entry:
-                    b.setToolTip(f"{entry.label}" + (f" — {entry.status}" if entry.status else ""))
+        for item in self._items.values():
+            item.set_compact(not self._expanded)
+        self.collapse_btn.setIcon(
+            icons.icon("panel-collapse" if self._expanded else "menu", T.TEXT3, 16)
+        )
+        self.collapse_btn.setToolTip("Collapse sidebar" if self._expanded else "Expand sidebar")
+        self.toggled.emit(self._expanded)

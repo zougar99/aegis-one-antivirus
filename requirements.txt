@@ -3,6 +3,13 @@
 psutil>=5.9.0
 PySide6>=6.8
 Pillow>=10.0.0
+cryptography>=42.0.0   # AES-256-GCM quarantine encryption
+watchdog>=4.0.0
+
+# Optional UI extras (system tray / toasts). Safe to skip; features degrade.
+# pystray>=0.19.5
+# plyer>=2.1.2
+# win10toast>=0.9
 
 # Optional AI/ML engines (not active in the current baseline; do not install unless restoring those modules)
 # tensorflow>=2.15.0

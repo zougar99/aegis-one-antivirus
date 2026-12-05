@@ -44,13 +44,29 @@ class ScanOrchestrator:
         self.deep = AdvancedThreatDetector() if AdvancedThreatDetector else None
         self.adv = AdvancedAIDetector() if AdvancedAIDetector else None
 
-        # Baseline thresholds; aggressive lowers the action boundary.
+        # Thresholds come from config.py so tuning one file changes the verdicts.
+        try:
+            import config as _cfg
+            base = dict(getattr(_cfg, "TIER_THRESHOLDS", {}) or {})
+        except Exception:
+            base = {}
+        balanced = {
+            "critical": int(base.get("critical", 82)),
+            "high": int(base.get("high", 65)),
+            "medium": int(base.get("medium", 45)),
+        }
         if self.profile == "aggressive":
-            self.thresholds = {"critical": 70, "high": 52, "medium": 35}
+            self.thresholds = {
+                "critical": max(1, balanced["critical"] - 12),
+                "high": max(1, balanced["high"] - 13),
+                "medium": max(1, balanced["medium"] - 10),
+            }
             self.av.configure_scan_profile({"heuristic_level": "maximum"})
         else:
-            self.thresholds = {"critical": 82, "high": 65, "medium": 45}
+            self.thresholds = balanced
             self.av.configure_scan_profile({"heuristic_level": "high"})
+        # Cancel flag shared with the UI worker (cooperative cancellation).
+        self._cancel_requested = False
 
     def get_engine_health(self) -> Dict[str, Any]:
         return {
@@ -77,6 +93,7 @@ class ScanOrchestrator:
                 "is_threat": bool(result.get("is_threat")),
                 "method": str(result.get("detection_method") or "signature"),
                 "reasons": list(result.get("reasons") or []),
+                "evidence": list(result.get("evidence") or []),
                 "threat_name": result.get("threat_name"),
             }
 
@@ -128,12 +145,14 @@ class ScanOrchestrator:
                 "threat_name": None,
             }
 
-        weights = {
-            "signature": 0.38,
-            "ai_risk": 0.24,
-            "deep_learning": 0.22,
-            "advanced_ai": 0.16,
-        }
+        try:
+            import config as _cfg
+            weights = dict(getattr(_cfg, "FUSION_WEIGHTS", {}) or {})
+        except Exception:
+            weights = {}
+        if not weights:
+            weights = {"signature": 0.38, "ai_risk": 0.24, "deep_learning": 0.22, "advanced_ai": 0.16}
+        weights = {str(k): float(v) for k, v in weights.items()}
         weighted = 0.0
         active_weight = 0.0
         threat_votes = 0
@@ -262,8 +281,27 @@ class ScanOrchestrator:
             "threat_name": threat_name or f"Suspicious.{tier.capitalize()}",
         }
 
-    def scan_folder(self, folder_path: str, recursive: bool = True, max_files: int = 5000) -> Dict[str, Any]:
-        """Scan a folder using per-file orchestrator analysis. Returns honest aggregate result."""
+    def request_cancel(self) -> None:
+        """Ask a running folder scan to stop at the next file boundary."""
+        self._cancel_requested = True
+
+    def _is_cancelled(self) -> bool:
+        return bool(self._cancel_requested)
+
+    def scan_folder(
+        self,
+        folder_path: str,
+        recursive: bool = True,
+        max_files: int = 5000,
+        progress_cb=None,
+        should_cancel=None,
+    ) -> Dict[str, Any]:
+        """Scan a folder using per-file orchestrator analysis.
+
+        ``progress_cb`` receives ``(scanned, total_estimate, current_path, threats)``
+        roughly every 10 files. ``should_cancel`` is polled per file so the UI can
+        stop a long scan without killing the thread.
+        """
         started = datetime.now()
         folder_path = os.path.abspath(folder_path)
         out: Dict[str, Any] = {
@@ -272,6 +310,7 @@ class ScanOrchestrator:
             "scan_time": started.isoformat(),
             "scan_status": "ok",
             "status": "completed",
+            "cancelled": False,
             "is_threat": False,
             "risk_score": 0,
             "scanned": 0,
@@ -280,15 +319,30 @@ class ScanOrchestrator:
             "threats_detected": 0,
             "suspicious": 0,
             "clean": 0,
+            "skipped": 0,
             "errors": 0,
             "findings": [],
-            "engine_health": [{"name": k, "available": bool(v), "status": "active" if v else "unavailable"} for k, v in self.get_engine_health().get("engines", {}).items()],
+            "engine_health": [
+                {"name": k, "available": bool(v), "status": "active" if v else "unavailable"}
+                for k, v in self.get_engine_health().get("engines", {}).items()
+            ],
         }
         if not os.path.exists(folder_path) or not os.path.isdir(folder_path):
             out["scan_status"] = "missing"
             out["status"] = "error"
             out["message"] = "Folder not found"
             return out
+
+        def _cancelled() -> bool:
+            if self._cancel_requested:
+                return True
+            if should_cancel is not None:
+                try:
+                    return bool(should_cancel())
+                except Exception:
+                    return False
+            return False
+
         scan_id = None
         db = None
         try:
@@ -298,75 +352,152 @@ class ScanOrchestrator:
         except Exception:
             db = None
             scan_id = None
-        skip_dirs = {"$recycle.bin", "system volume information", ".git", "__pycache__", "quarantine", "windows"}
-        suspicious_exts = None
+
+        skip_dirs = {
+            "$recycle.bin", "system volume information", ".git", "__pycache__",
+            "quarantine", "node_modules", ".venv", "venv", "site-packages",
+            ".mypy_cache", ".pytest_cache", ".ruff_cache", "legacy_corrupted",
+        }
         try:
             import config as _cfg
-            suspicious_exts = set(_cfg.load_config().get("suspicious_extensions") or [])
+            cfg = _cfg.load_config()
+            suspicious_exts = set(cfg.get("suspicious_extensions") or cfg.get("scan_extensions") or [])
+            max_size_mb = int(cfg.get("max_file_size_mb") or 50)
         except Exception:
-            suspicious_exts = {".exe", ".dll", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jar", ".scr", ".com", ".msi", ".lnk"}
+            suspicious_exts = {
+                ".exe", ".dll", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jar",
+                ".scr", ".com", ".msi", ".lnk",
+            }
+            max_size_mb = 50
+        big_file_limit = max(1, max_size_mb) * 1024 * 1024
+
+        # Exclusions (paths the user explicitly trusts) — loaded defensively so a
+        # malformed exclusions.json never breaks scanning.
+        excluded_paths = set()
         try:
-            walker = os.walk(folder_path) if recursive else [(folder_path, [], [n for n in os.listdir(folder_path) if os.path.isfile(os.path.join(folder_path, n))])]
-            for root, dirs, files in walker:
+            import json as _json
+            _ex = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config", "exclusions.json")
+            if os.path.isfile(_ex):
+                with open(_ex, "r", encoding="utf-8") as f:
+                    ex = _json.load(f)
+                for entry in ex.get("files", []) or []:
+                    pth = entry.get("path") if isinstance(entry, dict) else entry
+                    if pth:
+                        excluded_paths.add(os.path.normcase(os.path.abspath(str(pth))))
+        except Exception:
+            excluded_paths = set()
+
+        def _walk():
+            if recursive:
+                yield from os.walk(folder_path)
+            else:
+                try:
+                    names = [n for n in os.listdir(folder_path) if os.path.isfile(os.path.join(folder_path, n))]
+                except OSError:
+                    names = []
+                yield folder_path, [], names
+
+        try:
+            # Build a lightweight file list first so the UI can show real progress.
+            candidates: List[str] = []
+            for root, dirs, files in _walk():
                 dirs[:] = [d for d in dirs if d.lower() not in skip_dirs]
                 for name in files:
-                    fp = os.path.join(root, name)
-                    # scan all files? keep baseline manageable: scan suspicious extensions or small set; but "full scan" expectation.
-                    # For honesty/perf, scan suspicious extensions + common scripts/docs? We'll scan files with suspicious ext or <=2MB.
-                    ext = os.path.splitext(name)[1].lower()
-                    try:
-                        size = os.path.getsize(fp)
-                    except Exception:
-                        size = 0
-                    if suspicious_exts and ext not in suspicious_exts and size > 2 * 1024 * 1024:
-                        continue
-                    res = self.scan_file(fp)
-                    out["scanned"] += 1
-                    out["files_scanned"] = out["scanned"]
-                    if res.get("scan_status") == "error":
-                        out["errors"] += 1
-                    if res.get("is_threat"):
-                        out["threats"] += 1
-                        out["threats_detected"] = out["threats"]
-                        out["findings"].append({
-                            "file": fp,
-                            "risk_score": res.get("risk_score", 0),
-                            "threat_name": res.get("threat_name"),
-                            "recommended_action": res.get("recommended_action"),
-                        })
-                        if scan_id is not None:
-                            try:
-                                db.add_finding(int(scan_id), res)
-                            except Exception:
-                                pass
-                    else:
-                        # count as suspicious only when medium/high-ish but not marked threat? keep simple
-                        if int(res.get("risk_score", 0) or 0) >= 35:
-                            out["suspicious"] += 1
-                        else:
-                            out["clean"] += 1
-                    if out["scanned"] >= max_files:
-                        out["status"] = "partial"
-                        out["scan_status"] = "partial"
-                        out["message"] = f"Stopped after {max_files} files (safety limit)"
-                        break
-                if out["scanned"] >= max_files:
+                    candidates.append(os.path.join(root, name))
+                if len(candidates) >= max_files:
                     break
+            total = len(candidates)
+            out["total_files"] = total
+
+            for idx, fp in enumerate(candidates, start=1):
+                if _cancelled():
+                    out["cancelled"] = True
+                    out["status"] = "cancelled"
+                    out["scan_status"] = "cancelled"
+                    out["message"] = f"Cancelled after {out['scanned']} files"
+                    break
+
+                if total and progress_cb:
+                    try:
+                        progress_cb(idx - 1, total, fp, out["threats"])
+                    except Exception:
+                        pass
+
+                if os.path.normcase(os.path.abspath(fp)) in excluded_paths:
+                    out["skipped"] += 1
+                    continue
+                ext = os.path.splitext(fp)[1].lower()
+                try:
+                    size = os.path.getsize(fp)
+                except OSError:
+                    size = 0
+                if suspicious_exts and ext not in suspicious_exts and size > big_file_limit:
+                    out["skipped"] += 1
+                    continue
+
+                res = self.scan_file(fp)
+                out["scanned"] += 1
+                out["files_scanned"] = out["scanned"]
+                if res.get("scan_status") in ("error", "missing"):
+                    out["errors"] += 1
+                    continue
+                if res.get("is_threat"):
+                    out["threats"] += 1
+                    out["threats_detected"] = out["threats"]
+                    out["findings"].append({
+                        "file": fp,
+                        "risk_score": res.get("risk_score", 0),
+                        "threat_name": res.get("threat_name"),
+                        "severity": res.get("severity"),
+                        "recommended_action": res.get("recommended_action"),
+                    })
+                    if scan_id is not None:
+                        try:
+                            db.add_finding(int(scan_id), res)
+                        except Exception:
+                            pass
+                elif int(res.get("risk_score", 0) or 0) >= self.thresholds["medium"]:
+                    out["suspicious"] += 1
+                else:
+                    out["clean"] += 1
+
+            if total and progress_cb and not out["cancelled"]:
+                try:
+                    progress_cb(total, total, "", out["threats"])
+                except Exception:
+                    pass
+            if total >= max_files and not out["cancelled"]:
+                out["status"] = "partial"
+                out["scan_status"] = "partial"
+                out["message"] = f"Stopped after {max_files} files (safety limit)"
         except Exception as e:
             out["scan_status"] = "error"
             out["status"] = "error"
             out["message"] = str(e)
             out["errors"] += 1
+
+        # One verdict, computed once: a folder is a threat if any file is a threat.
         out["is_threat"] = out["threats"] > 0
-        out["risk_score"] = 100 if out["threats"] > 0 else (35 if out["suspicious"] > 0 else 0)
+        if out["is_threat"]:
+            out["risk_score"] = max((int(f.get("risk_score") or 0) for f in out["findings"]), default=0) or 100
+            out["verdict"] = "THREAT"
+            out["recommended_action"] = "review"
+        elif out["suspicious"] > 0:
+            out["risk_score"] = min(60, 35 + out["suspicious"])
+            out["verdict"] = "SUSPICIOUS"
+            out["recommended_action"] = "review"
+        else:
+            out["risk_score"] = 0
+            out["verdict"] = "CLEAN"
+            out["recommended_action"] = "none"
         out["duration_seconds"] = max(0.0, (datetime.now() - started).total_seconds())
-        out["verdict"] = "THREAT" if out["threats"] > 0 else ("SUSPICIOUS" if out["suspicious"] > 0 else "CLEAN")
-        out["recommended_action"] = "review" if out["threats"] > 0 else "none"
         if scan_id is not None:
             try:
-                db.finish_scan(int(scan_id), str(out.get("status") or "completed"), int(out["scanned"]), int(out["threats"]), int(out["errors"]))
+                final_status = "cancelled" if out["cancelled"] else str(out.get("status") or "completed")
+                db.finish_scan(int(scan_id), final_status, int(out["scanned"]), int(out["threats"]), int(out["errors"]))
             except Exception:
                 pass
+        self._cancel_requested = False
         return out
 
     def scan_file(self, file_path: str, *args) -> Dict[str, Any]:

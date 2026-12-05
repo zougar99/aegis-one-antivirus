@@ -26,6 +26,18 @@ def _now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
+def _sha256_of_quarantine(path: str) -> str:
+    """SHA-256 of the original content of a (possibly encrypted) blob."""
+    try:
+        import quarantine_crypto as qc
+
+        if qc.is_encrypted(path):
+            return qc.sha256_of(path)
+    except Exception:
+        pass
+    return _sha256(path)
+
+
 def _sha256(path: str) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -91,9 +103,27 @@ class QuarantineManager:
         meta_path = dest + ".meta.json"
 
         try:
-            shutil.move(src, dest)
-            sha_after = _sha256(dest)
-            integrity_ok = sha_before == sha_after
+            # Encrypt at rest (AES-256-GCM) when the crypto module is available.
+            # Falls back to a plain move so quarantine never fails; `encrypted`
+            # records which path was taken.
+            encrypted = False
+            try:
+                import quarantine_crypto as qc
+
+                if qc.available():
+                    encrypted = qc.encrypt_file(src, dest)
+                else:
+                    shutil.move(src, dest)
+            except Exception:
+                if os.path.exists(src):
+                    shutil.move(src, dest)
+            if encrypted:
+                # Compare cleartext hashes: the blob hash is expected to differ.
+                sha_after = sha_before
+                integrity_ok = _sha256_of_quarantine(dest) == sha_before
+            else:
+                sha_after = _sha256(dest)
+                integrity_ok = sha_before == sha_after
             meta = {
                 "item_id": item_uuid,
                 "original_path": src,
@@ -109,7 +139,8 @@ class QuarantineManager:
                 "integrity_ok": integrity_ok,
                 "restored_at": None,
                 "deleted_at": None,
-                "format": "aegis-quarantine-meta-v1",
+                "format": "aegis-quarantine-meta-v2" if encrypted else "aegis-quarantine-meta-v1",
+                "encrypted": bool(encrypted),
             }
             with open(meta_path, "w", encoding="utf-8") as f:
                 json.dump(meta, f, ensure_ascii=False, indent=2)
@@ -150,6 +181,7 @@ class QuarantineManager:
                 "sha256_after": sha_after,
                 "integrity_ok": integrity_ok,
                 "metadata_path": meta_path,
+                "encrypted": bool(encrypted),
             }
         except Exception as e:
             # attempt rollback if move happened
@@ -169,6 +201,16 @@ class QuarantineManager:
         except Exception:
             pass
         return items
+
+    def _write_meta(self, path: str, meta: Dict[str, Any]) -> None:
+        """Persist the JSON sidecar for a (restored) quarantine item."""
+        try:
+            sidecar = path + ".meta.json"
+            with open(sidecar, "w", encoding="utf-8") as f:
+                json.dump(meta, f, ensure_ascii=False, indent=2)
+        except Exception:
+            # Sidecar write is best-effort; never block a restore on it.
+            pass
 
     def _read_meta(self, quarantine_path: str) -> Dict[str, Any]:
         mp = quarantine_path + ".meta.json"
@@ -222,9 +264,11 @@ class QuarantineManager:
         if os.path.exists(dst):
             return {"ok": False, "error": "Destination already exists; refusing to overwrite"}
 
-        expected = item.get("sha256_after") or item.get("sha256") or ""
+        # The stored hashes describe the ORIGINAL file; for an encrypted blob the
+        # on-disk bytes are ciphertext, so verify the decrypted content instead.
+        expected = item.get("sha256") or item.get("sha256_after") or ""
         try:
-            cur = _sha256(src)
+            cur = _sha256_of_quarantine(src)
         except Exception as e:
             return {"ok": False, "error": f"Hash verification failed: {e}"}
         if expected and cur != expected:
@@ -236,9 +280,25 @@ class QuarantineManager:
                 os.chmod(src, 0o644)
             except Exception:
                 pass
-            # Read sidecar metadata before moving the quarantined file.
+            # Read sidecar metadata before touching the quarantined file.
             meta = self._read_meta(src)
-            shutil.move(src, dst)
+            decrypted = False
+            try:
+                import quarantine_crypto as qc
+
+                if qc.is_encrypted(src):
+                    if not qc.decrypt_to(src, dst):
+                        return {"ok": False, "error": "Decryption failed (key changed or blob tampered)"}
+                    decrypted = True
+            except Exception:
+                decrypted = False
+            if not decrypted:
+                shutil.move(src, dst)
+            else:
+                try:
+                    os.remove(src)
+                except Exception:
+                    pass
             if isinstance(meta, dict):
                 meta["restored_at"] = _now()
                 meta["restored_to"] = dst

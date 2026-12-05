@@ -21,8 +21,16 @@ APP_UPDATE_URL = "https://github.com/zougar99/aegis-one-antivirus/releases/lates
 
 EXE_STEM = "Aegis_One"
 
-ICO_CANDIDATES = ("aegis_one.ico", "antivirus_icon_pro.ico", "app_icon.ico")
-PNG_CANDIDATES = ("aegis_one.png", "antivirus_icon_pro.png", "app_icon.png")
+ICO_CANDIDATES = (
+    "assets/icons/aegis-one.ico",
+    "aegis_one.ico",
+    "app_icon.ico",
+)
+PNG_CANDIDATES = (
+    "assets/brand/aegis-one-logo.png",
+    "assets/brand/aegis-one-icon-512.png",
+    "aegis_one.png",
+)
 
 
 def resolve_app_icon_ico(root: str | None = None) -> str:

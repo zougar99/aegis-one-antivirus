@@ -59,13 +59,49 @@ _DEFAULTS = {
     "quarantine_dir": quarantine_dir,
     "max_file_size_mb": max_file_size_mb,
     "scan_extensions": list(scan_extensions),
+    "suspicious_extensions": [
+        ".exe", ".dll", ".scr", ".bat", ".cmd", ".ps1", ".vbs", ".js",
+        ".jse", ".wsf", ".wsh", ".msi", ".com", ".pif", ".hta", ".jar",
+        ".lnk", ".reg",
+    ],
     "realtime_enabled": False,
     "realtime_paths": [],
+    "realtime_protection": False,
     "auto_quarantine": False,
+    "auto_delete_threats": False,
     "telemetry_enabled": False,
     "external_reputation_enabled": False,
     "local_only_mode": True,
+    "sandboxie_launch_tools": False,
+    "sandboxie_box": "DefaultBox",
+    "sandboxie_start_exe": "",
+    "ui_theme": "dark",
+    "ui_accent": "teal",
+    "onboarding_done": False,
+    "scan_archives": True,
+    "archive_max_members": 2000,
+    "file_verdicts": {},
+    "silent_mode": False,
 }
+
+# Keys kept as free-form passthrough (never dropped on save).
+_PASSTHROUGH_KEYS = frozenset(
+    {"sandboxie_box", "sandboxie_start_exe", "quarantine_dir", "ui_theme", "ui_accent"}
+)
+
+_BOOL_KEYS = (
+    "use_ai_detection",
+    "ai_security_pack_licensed",
+    "realtime_enabled",
+    "realtime_protection",
+    "auto_quarantine",
+    "auto_delete_threats",
+    "telemetry_enabled",
+    "external_reputation_enabled",
+    "local_only_mode",
+    "sandboxie_launch_tools",
+    "onboarding_done",
+)
 
 _CONFIG_PATH = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "config", "app_config.json")
 
@@ -81,9 +117,10 @@ def load_config() -> dict:
             with open(_CONFIG_PATH, "r", encoding="utf-8") as f:
                 data = _json.load(f)
             if isinstance(data, dict):
-                for k in _DEFAULTS:
-                    if k in data:
-                        cfg[k] = data[k]
+                # Merge every persisted key (known defaults win validation,
+                # unknown keys are preserved instead of being silently lost).
+                for k, v in data.items():
+                    cfg[k] = v
     except Exception:
         pass
     if _os.getenv("AEGIS_REALTIME_ENABLED") in ("0", "1"):
@@ -98,8 +135,18 @@ def load_config() -> dict:
         cfg["scan_extensions"] = list(_DEFAULTS["scan_extensions"])
     if not isinstance(cfg.get("realtime_paths"), list):
         cfg["realtime_paths"] = []
-    for b in ["use_ai_detection", "ai_security_pack_licensed", "realtime_enabled", "auto_quarantine", "telemetry_enabled", "external_reputation_enabled", "local_only_mode"]:
-        cfg[b] = bool(cfg.get(b, _DEFAULTS[b]))
+    for b in _BOOL_KEYS:
+        cfg[b] = bool(cfg.get(b, _DEFAULTS.get(b, False)))
+    # realtime_protection mirrors realtime_enabled for legacy callers.
+    cfg["realtime_protection"] = bool(cfg.get("realtime_protection") or cfg.get("realtime_enabled"))
+    if not isinstance(cfg.get("suspicious_extensions"), list):
+        cfg["suspicious_extensions"] = list(_DEFAULTS["suspicious_extensions"])
+    try:
+        cfg["archive_max_members"] = max(10, min(20000, int(cfg.get("archive_max_members", 2000))))
+    except Exception:
+        cfg["archive_max_members"] = 2000
+    if not isinstance(cfg.get("file_verdicts"), dict):
+        cfg["file_verdicts"] = {}
     return cfg
 
 
@@ -108,9 +155,13 @@ def save_config(cfg: dict) -> bool:
         _ensure_config_dir()
         data = load_config()
         if isinstance(cfg, dict):
-            for k in _DEFAULTS:
-                if k in cfg:
-                    data[k] = cfg[k]
+            # Persist the caller payload, then re-apply sanitized defaults so a
+            # partial save never wipes settings that were not supplied.
+            for k, v in cfg.items():
+                data[k] = v
+            for k, v in load_config().items():
+                if k not in cfg:
+                    data.setdefault(k, v)
         with open(_CONFIG_PATH, "w", encoding="utf-8") as f:
             _json.dump(data, f, indent=2, ensure_ascii=False)
         return True

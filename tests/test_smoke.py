@@ -10,7 +10,15 @@ if ROOT not in sys.path:
 
 class SmokeTests(unittest.TestCase):
     def test_imports(self):
-        import main_dashboard  # noqa: F401
+        # Tkinter is a Windows/Linux desktop dependency; skip the dashboard
+        # import when the interpreter was built without Tk instead of failing.
+        try:
+            import tkinter  # noqa: F401
+            import main_dashboard  # noqa: F401
+        except ModuleNotFoundError as exc:
+            if "tkinter" not in str(exc):
+                raise
+            self.skipTest("tkinter not available in this interpreter")
         import scan_orchestrator  # noqa: F401
         import database_manager  # noqa: F401
         import deep_system_scan  # noqa: F401

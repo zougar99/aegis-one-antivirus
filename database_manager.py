@@ -17,16 +17,45 @@ _LOCK = threading.Lock()
 def _conn() -> sqlite3.Connection:
     c = sqlite3.connect(DB_PATH, timeout=10, check_same_thread=False)
     c.row_factory = sqlite3.Row
-    c.execute("PRAGMA journal_mode=WAL")
+    # journal_mode=WAL persists in the database file, so it is set once at
+    # schema creation (see _init_schema). Re-issuing it per connection forced a
+    # write lock on every read.
     c.execute("PRAGMA synchronous=NORMAL")
     c.execute("PRAGMA foreign_keys=ON")
     return c
 
 
-def init_db() -> None:
+_INIT_LOCK = threading.Lock()
+_init_done_for: Optional[float] = None
+
+
+def _db_mtime() -> float:
+    try:
+        return os.path.getmtime(DB_PATH)
+    except OSError:
+        return 0.0
+
+
+def init_db(force: bool = False) -> None:
+    """Create the schema once per process (cheap, idempotent).
+
+    Previously every insert/select called this, which opened a connection,
+    re-ran the whole DDL script and took the global lock each time. The schema
+    is now applied once; a replaced DB file (or ``force``) re-applies it.
+    """
+    global _init_done_for
+    with _INIT_LOCK:
+        if not force and _init_done_for is not None and _init_done_for == _db_mtime():
+            return
+        _init_schema()
+        _init_done_for = _db_mtime()
+
+
+def _init_schema() -> None:
     with _LOCK:
         c = _conn()
         try:
+            c.execute("PRAGMA journal_mode=WAL")
             c.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS schema_version (
@@ -110,6 +139,34 @@ def init_db() -> None:
             if cur.fetchone()["n"] == 0:
                 c.execute("INSERT INTO schema_version(version, applied_at) VALUES(?,?)", (1, _now()))
             c.commit()
+            c.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS aegis_schedules (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    scan_type TEXT NOT NULL,
+                    path TEXT DEFAULT '',
+                    cadence TEXT NOT NULL,
+                    time_of_day TEXT NOT NULL,
+                    enabled INTEGER NOT NULL DEFAULT 1,
+                    last_run REAL,
+                    next_run REAL,
+                    created REAL
+                );
+                CREATE TABLE IF NOT EXISTS fim_baseline (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    baseline TEXT NOT NULL,
+                    path TEXT NOT NULL,
+                    sha256 TEXT NOT NULL,
+                    size INTEGER NOT NULL,
+                    mtime REAL NOT NULL,
+                    created_at REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_fim_baseline_name
+                    ON fim_baseline(baseline);
+                CREATE INDEX IF NOT EXISTS idx_fim_baseline_path
+                    ON fim_baseline(baseline, path);
+                """
+            )
         finally:
             c.close()
 

@@ -31,3 +31,12 @@ config/telegram_bot.json
 config/app_config.json
 config/virustotal_config.json
 quarantine/
+
+# generated quality-gate output
+reports/
+ui_preview/
+
+# runtime logs, generated gate output
+logs/
+reports/*.json
+ui_preview/

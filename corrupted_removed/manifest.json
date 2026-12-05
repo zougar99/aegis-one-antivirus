@@ -1,0 +1,266 @@
+{
+  "created_at": "2026-12-05T00:33:20Z",
+  "count": 43,
+  "reason": "corrupted_0xFF — unrecoverable payloads removed from the active tree",
+  "policy": "Regenerate needed assets from source; never guess corrupted content.",
+  "items": [
+    {
+      "path": ".cursor/rules/after_each_chat.mdc",
+      "size": 844,
+      "sha256": "947c63bc8c93a8082851dd1330e0187bfbe98714dfdb49c253a6173d688e715b",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "AI_Antivirus_Pro.spec",
+      "size": 2224,
+      "sha256": "77e0ce7c06d7c022166c73da24ec2aebc4a608e373ceead258b5a6ff2a55f881",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "Aegis_One.spec",
+      "size": 2235,
+      "sha256": "80c5eb99af96bd1ffd04a4946e4dc2108a9e46a0e850797f117e32bcb736382f",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "antivirus_icon.png",
+      "size": 1961,
+      "sha256": "bf28821bb5c26b1e83caee3feb9218506995c9b1546c94d7c19c5857298853d4",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "antivirus_icon_1.ico",
+      "size": 8078,
+      "sha256": "853cadd45d2261dae6c3df8ab0e85e11f166d826a1ad1931e6c7ccfe260e14ff",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "antivirus_icon_1.png",
+      "size": 1512,
+      "sha256": "2fc27139c1259629ecf71925079a045d9407fb3e43cf1910a012c3b68f548af9",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "antivirus_icon_pro.ico",
+      "size": 34588,
+      "sha256": "e5c5a841fb99a969f7c7f0e23266c77a3f8be4da41475b295dac03e1f55c515f",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "antivirus_icon_pro.png",
+      "size": 5723,
+      "sha256": "2fe14db982ba0e2aa942d7d0a6a9cd75557bece8784dd2fd1cc6018a75f265ca",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "browser_extension/INSTALL.txt",
+      "size": 1169,
+      "sha256": "a6e2c8108246863f300f17f1b1e995a1afd5beefa4e92649fa71fc43d99a66a9",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "browser_extension/INSTALL_GUIDE.html",
+      "size": 2963,
+      "sha256": "beebbc1e303b7a98c1431b1986f42c8528d7726a202d5916ba63a11268b66794",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "browser_extension/background.js",
+      "size": 1977,
+      "sha256": "29aef7c4515e2f93fd08bb70f74c5921cedb65e054cc7588f1f68055780757e4",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "browser_extension/browser_extension.zip",
+      "size": 5653,
+      "sha256": "bc2c2e5c9cca81b98c85edcbc6adc7391dcbe885918882ac688ce1f58d9a4f44",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "browser_extension/manifest.json",
+      "size": 1091,
+      "sha256": "9219d42c28500a3dc165b6b233afe6032a60b2731e4cbf77324861194f9c725b",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "browser_extension/page_guard.js",
+      "size": 3128,
+      "sha256": "7bc2c401b2497060ac59740b878ca9dba96be5ebbba1033f3f1fa7b5a6951013",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "browser_extension/popup.html",
+      "size": 4632,
+      "sha256": "25ecaf4ed65f07dcecfe2642df148017f9f5dc16b77b5b70c5744545e2ee5d92",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "browser_extension/popup.js",
+      "size": 2564,
+      "sha256": "42672e10dfb6849835c4f7968f5b686924ba0945390245143948b9c169998f74",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "build_and_install.bat",
+      "size": 688,
+      "sha256": "631146c1eaa9f8d53fc3dbe16218a4217a429d5dc294e39c4aa18e1734744ac6",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "config/hosts_backup_20260303.txt",
+      "size": 1261,
+      "sha256": "6cb5198e9780accdf892edf54bb462d531245665d1180fdd8f8204db0dea88aa",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "config/hosts_backup_20260309.txt",
+      "size": 1261,
+      "sha256": "6cb5198e9780accdf892edf54bb462d531245665d1180fdd8f8204db0dea88aa",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "config/license_registry.json",
+      "size": 2618,
+      "sha256": "6c274a7f44d0f225299c1739fdf6bd965d4cfd3fd7699afde297ec350006a874",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "config/license_remote_approvals.json",
+      "size": 3517,
+      "sha256": "e16f02de79326ff918e34f51d2b7f13de678649295d24549c806a1926bddbc3e",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "config/scheduled_scans.json",
+      "size": 867,
+      "sha256": "8ad373cd4d5360608d746278af5942946b0bbf05615051d856b86949ca5d4fb9",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "config/security_hardening_drift_last.json",
+      "size": 604,
+      "sha256": "92bae51f565688a0e08bf5da2baed36c768949298b8137a18c954979db5b63ea",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "config/settings.json",
+      "size": 1050,
+      "sha256": "a00e39bf6474ee12e02189d61cc41824c632e7f34ff80c5af6b896527cb67f59",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "config/update_notes_2.1.0.json",
+      "size": 1093,
+      "sha256": "4cd5b512cdfe88d8a8c18396146b95c7a18ea1a15577fc1ddc4afa011d46d70c",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "config/update_notes_2.1.1.json",
+      "size": 732,
+      "sha256": "cdb4d73cb182af1eaf30b0973d0a40afb9d93b4f595d53ad261a6bc629ed5fe4",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "config/update_notes_2.2.0.json",
+      "size": 854,
+      "sha256": "3fa5034a577da5c9e21bfc60bb85f906cb70b1a098095803c09d6a81841b9eae",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "config/update_notes_2.3.0.json",
+      "size": 687,
+      "sha256": "d7bcc287ce4f75c9a39dab3aff3b83154bcdd27b34b0302bd4c5cd6f7c26a381",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "config/update_notes_2.4.0.json",
+      "size": 583,
+      "sha256": "5bb68f0ff28461416b730fd1fc345995ec68df9822edc89a4e3cd0dc6f39543c",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "config/update_notes_2.5.0.json",
+      "size": 621,
+      "sha256": "108aee6d3fbb1f0d6bdb0df9f14a1c3341354d322c0143676e71ec60a233b02e",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "icons/icon128.svg",
+      "size": 1724,
+      "sha256": "f00cb99a3d7696bcb1f29c179ce924abbc9d5fc5778114d7247e040c6b9c4a56",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "icons/icon48.svg",
+      "size": 1382,
+      "sha256": "a0083957c2499ed8814a537c1056acb0a08a0aeed08638d4c07e15dac7c1dd5c",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "install_app.bat",
+      "size": 665,
+      "sha256": "c9e4c4c845ef6669021fe84bbe757b02851e8c51dda1a0939fe6ed4ff35ee256",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "sounds/avast_alert.mp3",
+      "size": 45143,
+      "sha256": "9d457d0c60d3cd3797d24d78133e57ae95d18d9946a9bb47f176890bf80496a8",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "sounds/danger_siren.mp3",
+      "size": 101074,
+      "sha256": "22a87ecab6925674daf43d87e62361bceb31ef54127876071cbdf12b58a2ad59",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "sounds/emergency_alert.mp3",
+      "size": 111822,
+      "sha256": "8ef2e3d006edf6b01d384c7e770d557ce1fd72b1119073bda8b7c16431f44aea",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "sounds/hackerman.mp3",
+      "size": 41306,
+      "sha256": "01aa194a23aae1c0f2b3a39edb1252718aa3962f90b8ce014dfc7cb3b31c68fe",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "sounds/hello_virus.mp3",
+      "size": 32017,
+      "sha256": "6a9e5fd0b8423dd12e59390abd0dfd2ef069a1b06d56b9fff93f6dcbae8041f0",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "sounds/kaspersky_alert.mp3",
+      "size": 23799,
+      "sha256": "f30aee9181bf974b9015b210b614e8ab89af9bfc96ecfd4706584dda166c259e",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "sounds/metal_gear_alert.mp3",
+      "size": 25771,
+      "sha256": "86178558e0cc8932a554d546d88a22429bccc6167f7358e80d54e7fee715b4e0",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "sounds/virus_detected.mp3",
+      "size": 65129,
+      "sha256": "c70b1bae81301e51a02a4e3d14485d8bf03437de341e47a2a8d199f2be7b619e",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "sounds/windows_xp_error.mp3",
+      "size": 53229,
+      "sha256": "5f3d4d33a4bda9a36ef1ae4f74649b2f33a3d3fc77c380da468d12423f832d89",
+      "detected_at": "2026-12-05T00:33:20Z"
+    },
+    {
+      "path": "threat_database.json",
+      "size": 1489,
+      "sha256": "52b5783b6fccb32992ad02189dc1ce94dad038e67766851b15390e7149a68a2c",
+      "detected_at": "2026-12-05T00:33:20Z"
+    }
+  ]
+}
