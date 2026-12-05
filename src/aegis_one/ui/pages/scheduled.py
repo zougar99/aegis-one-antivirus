@@ -24,6 +24,7 @@ except Exception:  # pragma: no cover
     QTime = None
 
 from ..components.common import (
+    Pill,
     PageHeader, label, make_card, style_table,
 )
 from ..theme import icons
@@ -174,10 +175,13 @@ class ScheduledScansPage(QWidget):
         root.setContentsMargins(28, 24, 28, 28)
         root.setSpacing(18)
 
-        root.addWidget(PageHeader(
+        hdr = PageHeader(
             "Scheduled Scans",
             "Runs while Aegis One is open. A background service / Windows Task Scheduler hook is not included.",
-        ))
+        )
+        self.runner_pill = Pill("scheduler: starting…", "neutral", dot=False)
+        hdr.add_action(self.runner_pill)
+        root.addWidget(hdr)
 
         form_card, form_body = make_card("New schedule", "Choose what to scan and when", icon="calendar")
         row = QHBoxLayout()
@@ -235,9 +239,11 @@ class ScheduledScansPage(QWidget):
         list_body.addLayout(actions)
         root.addWidget(list_card)
         root.addStretch(1)
-        self._timer = QTimer(self)
-        self._timer.timeout.connect(self._auto_check)
-        self._timer.start(30_000)
+        # The real runner lives in the shell (one instance, started at launch);
+        # the page only reflects its state. See main_window._start_scheduler.
+        self._status_timer = QTimer(self)
+        self._status_timer.timeout.connect(self._update_runner_status)
+        self._status_timer.start(5_000)
         self.refresh()
 
     # ------------------------------------------------------------------ crud ---
@@ -326,9 +332,20 @@ class ScheduledScansPage(QWidget):
         return len(due)
 
     # ------------------------------------------------------------------ view ---
-    def _auto_check(self) -> None:
-        if self.isVisible():
-            self.run_due()
+    def _update_runner_status(self) -> None:
+        runner = getattr(self.window(), "_scheduler", None)
+        if runner is None:
+            self.runner_pill.set("scheduler: not started", "neutral")
+            return
+        st = runner.status()
+        if st["busy"]:
+            self.runner_pill.set("scheduler: scan running", "info")
+        elif st["running"]:
+            last = st.get("last_check")
+            stamp = time.strftime("%H:%M:%S", time.localtime(last)) if last else "—"
+            self.runner_pill.set(f"scheduler: checked {stamp}", "success")
+        else:
+            self.runner_pill.set("scheduler: stopped", "neutral")
 
     def refresh(self) -> None:
         rows = self.store.list()

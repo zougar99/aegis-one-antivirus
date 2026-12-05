@@ -185,7 +185,9 @@ class MainWindow(QMainWindow):
 
         self._toast = Toast(root)
         self._rt_monitor = None
+        self._scheduler = None
         self._start_realtime_if_enabled()
+        self._start_scheduler()
         self.navigate("overview")
         self.sidebar.set_active("overview")
         self._refresh_global_state()
@@ -296,6 +298,27 @@ class MainWindow(QMainWindow):
         if page is not None and hasattr(page, "quick_scan"):
             page.quick_scan()
 
+    # ------------------------------------------------------------ scheduler ---
+    def _start_scheduler(self) -> None:
+        """Start the background scan scheduler (runs only while the app is open)."""
+        try:
+            import schedule_runner
+
+            self._scheduler = schedule_runner.ScheduleRunner(on_event=self._on_scheduler_event)
+            self._scheduler.start()
+        except Exception as exc:  # noqa: BLE001 — never block startup
+            self._scheduler = None
+            self.statusBar().showMessage(f"Scheduler unavailable: {exc}", 6000)
+
+    def _on_scheduler_event(self, level: str, message: str) -> None:
+        """Scheduler runs on a worker thread; marshal UI work back to the GUI."""
+        QTimer.singleShot(0, lambda: self._handle_scheduler_event(level, message))
+
+    def _handle_scheduler_event(self, level: str, message: str) -> None:
+        self.notify(message, level if level in ("info", "success", "warning", "danger") else "info")
+        if level == "success":
+            self.on_scan_finished()
+
     # ------------------------------------------------------------- realtime ---
     def _start_realtime_if_enabled(self) -> None:
         """Start the watchdog at launch only when the user enabled it in Settings."""
@@ -402,6 +425,11 @@ class MainWindow(QMainWindow):
     # --------------------------------------------------------------- closing ---
     def closeEvent(self, event):  # noqa: N802
         self.stop_realtime()
+        if getattr(self, "_scheduler", None) is not None:
+            try:
+                self._scheduler.stop()
+            except Exception:
+                pass
         for page in self._pages.values():
             for attr in ("worker", "_worker"):
                 worker = getattr(page, attr, None)
