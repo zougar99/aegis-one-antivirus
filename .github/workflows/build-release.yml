@@ -51,9 +51,10 @@ jobs:
           python -m unittest $mods.Split(" ") -v *>&1 | Tee-Object -FilePath $log
           $code = $LASTEXITCODE
           if ($code -ne 0) {
-            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "## Test failures"
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "## Combined run failed - per-module diagnosis"
+            python scripts/diagnose_tests.py *>&1 | Tee-Object -FilePath diag.log
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '```'
-            Get-Content $log | Select-String -Pattern "FAIL:|ERROR:|AssertionError|Traceback|Error:" -Context 0,6 | ForEach-Object { $_ } | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+            Get-Content diag.log | Add-Content -Path $env:GITHUB_STEP_SUMMARY
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '```'
             exit $code
           }
