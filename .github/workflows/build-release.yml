@@ -100,9 +100,22 @@ jobs:
         shell: pwsh
         env:
           AEGIS_ONEFILE: ${{ (github.event.inputs.onefile == 'true') && '1' || '0' }}
-        run: >
-          pyinstaller aegis_one.spec --noconfirm --clean
-          --distpath dist --workpath build/pyi
+        run: |
+          $log = "build-exe.log"
+          pyinstaller aegis_one.spec --noconfirm --clean --distpath dist --workpath build/pyi *>&1 |
+            Tee-Object -FilePath $log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "## Build failed - tail"
+            Get-Content $log -Tail 60 | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+            Get-Content $log | Select-String -Pattern "ERROR|Error:|error:|Traceback|No module|not found" |
+              Select-Object -Last 12 |
+              ForEach-Object {
+                $m = $_.Line.Trim() -replace "%", "%25" -replace "`r", "" -replace "`n", "%0A"
+                Write-Output "::error title=PyInstaller failure::$m"
+              }
+            exit $code
+          }
 
       - name: Verify the executable exists
         shell: pwsh
@@ -121,6 +134,15 @@ jobs:
           } else {
             Copy-Item "dist/AegisOne.exe" "dist/AegisOne-${{ github.ref_name }}-windows-x64.exe"
           }
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build-exe.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
