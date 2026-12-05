@@ -38,9 +38,16 @@ ONEFILE = os.environ.get("AEGIS_ONEFILE", "0") == "1"
 # ---- data files ------------------------------------------------------------
 datas = [
     (os.path.join(ROOT, "assets"), "assets"),
-    (os.path.join(ROOT, "config", "app_config.json"), "config"),
     (os.path.join(ROOT, "docs"), "docs"),
 ]
+# Ship the *default* config, never the developer's local app_config.json: that
+# file is gitignored user state (it holds their own settings) and does not exist
+# on a CI runner. config.py falls back to its _DEFAULTS when the file is absent,
+# and writes app_config.json on first save.
+_default_cfg = os.path.join(ROOT, "config", "app_config.default.json")
+if os.path.isfile(_default_cfg):
+    datas.append((_default_cfg, "config"))
+    datas.append((_default_cfg, os.path.join("config", "app_config.json")))
 # optional config files that make the app nicer but must not break the build
 for name in ("threat_intel.json", "exclusions.json"):
     path = os.path.join(ROOT, "config", name)
