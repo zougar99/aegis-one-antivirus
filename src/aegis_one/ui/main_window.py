@@ -38,6 +38,7 @@ from .pages.quarantine import QuarantinePage
 from .pages.rtp import RealtimeProtectionPage
 from .pages.reports import ReportsPage
 from .pages.scan_center import ScanCenterPage
+from .pages.integrity import FileIntegrityPage
 from .pages.settings_page import SettingsPage
 from .pages.vulnerabilities import VulnerabilitiesPage
 from .pages.threats import ThreatsPage
@@ -62,6 +63,7 @@ NAV_ENTRIES = [
     NavEntry("intel", "Threat Intel", "Management", "database", ""),
     NavEntry("persistence", "Persistence", "Security", "list", ""),
     NavEntry("vulns", "Vulnerabilities", "Security", "shield-alert", ""),
+    NavEntry("integrity", "File Integrity", "Security", "lock", ""),
     NavEntry("settings", "Settings", "Management", "settings", ""),
     NavEntry("about", "About", "Management", "about", ""),
 ]
@@ -78,6 +80,7 @@ _PAGE_CLASSES = {
     "intel": ThreatIntelPage,
     "persistence": PersistencePage,
     "vulns": VulnerabilitiesPage,
+    "integrity": FileIntegrityPage,
     "scan": ScanCenterPage,
     "threats": ThreatsPage,
     "quarantine": QuarantinePage,

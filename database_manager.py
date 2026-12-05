@@ -152,6 +152,19 @@ def _init_schema() -> None:
                     next_run REAL,
                     created REAL
                 );
+                CREATE TABLE IF NOT EXISTS fim_baseline (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    baseline TEXT NOT NULL,
+                    path TEXT NOT NULL,
+                    sha256 TEXT NOT NULL,
+                    size INTEGER NOT NULL,
+                    mtime REAL NOT NULL,
+                    created_at REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_fim_baseline_name
+                    ON fim_baseline(baseline);
+                CREATE INDEX IF NOT EXISTS idx_fim_baseline_path
+                    ON fim_baseline(baseline, path);
                 """
             )
         finally:

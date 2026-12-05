@@ -76,6 +76,9 @@ Exit codes are stable: `0` clean, `1` threats found, `2` usage error, `3` scan e
   bundled advisory table and lists the exact fixed version plus the upgrade
   command. Static and offline by design (13 package families, table dated in
   the UI). Packages outside the table are shown as *not covered*, not as safe.
+- **File integrity** — SHA-256 baselines per file, verified on demand. Detects
+  modified / removed / newly added files, including edits that keep the original
+  timestamp (timestomping). Read-only: nothing is repaired or deleted.
 
 ## Tests
 
@@ -85,7 +88,7 @@ python -m unittest tests.test_smoke -v
 
 `tests/test_smoke.py` includes an EICAR detection check (safe test string, not real malware).
 
-Full suite: 68 tests across smoke, CLI, verdicts, threat intel, scheduler,
+Full suite: 79 tests across smoke, CLI, verdicts, threat intel, scheduler,
 persistence, vulnerabilities, quarantine hardening and UI contracts.
 
 ## Architecture (current)

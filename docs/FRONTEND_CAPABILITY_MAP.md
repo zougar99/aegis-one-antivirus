@@ -63,13 +63,19 @@ Rule: **Only display features that are actually implemented and supported by the
 | CLI (scan/hash/intel/quarantine/config) | `aegis_cli.py` | Terminal / CI |
 | Persistence / autoruns audit (read-only) | `persistence_audit.py` | Persistence page |
 | Vulnerability scan of installed packages | `vuln_scan.py` | Vulnerabilities page |
+| File integrity baselines (SHA-256, timestomp detection) | `file_integrity.py` + `fim_baseline` table | File Integrity page |
 
 All of these are covered by tests: `test_verdicts`, `test_threat_intel`,
-`test_scheduler`, `test_cli`, `test_persistence`, `test_vulnerabilities`
-(68 tests total).
+`test_scheduler`, `test_cli`, `test_persistence`, `test_vulnerabilities`,
+`test_integrity` (79 tests total).
 
 **Honest limits of the vulnerability page:** the advisory table in
 `vuln_scan.py` is curated and static (13 package families, dated
 `TABLE_VERSION`). It never contacts a network. A package outside the table is
 reported as *not covered*, never as safe, and the UI shows that caveat on the
 page itself.
+
+**Honest limits of the integrity page:** baselines are only as good as the
+moment they were taken. Verification is read-only — nothing is repaired or
+deleted, and a changed file is reported, not blocked. Files that were
+unreadable at baseline time are listed as errors, not as protected.
