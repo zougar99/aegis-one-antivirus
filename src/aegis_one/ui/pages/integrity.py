@@ -15,7 +15,7 @@ import os
 import time
 from typing import Any, Dict, List
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QThread, Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame,
@@ -28,6 +28,33 @@ from ..components.common import (
 )
 from ..theme import icons
 from ..theme import tokens as T
+
+
+class _IntegrityWorker(QThread):
+    """Hashing runs off the UI thread; a large baseline must not freeze the window."""
+
+    done = Signal(dict)
+    failed = Signal(str)
+
+    def __init__(self, db, mode: str, name: str, targets=None, parent=None):
+        super().__init__(parent)
+        self._db = db
+        self._mode = mode
+        self._name = name
+        self._targets = targets
+
+    def run(self) -> None:
+        try:
+            import file_integrity
+
+            if self._mode == "create":
+                res = file_integrity.create_baseline(self._db, self._targets, name=self._name)
+            else:
+                res = file_integrity.verify(self._db, self._name)
+                res["_risk"] = file_integrity.score_changes(res)
+            self.done.emit(res)
+        except Exception as exc:  # noqa: BLE001
+            self.failed.emit(str(exc))
 
 
 def _fmt_ts(value: Any) -> str:
@@ -66,6 +93,8 @@ class FileIntegrityPage(QWidget):
         super().__init__(parent)
         self._result: Dict[str, Any] = {}
         self._baselines: List[Dict[str, Any]] = []
+        self._worker = None
+        self._pending_name = "default"
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -211,58 +240,67 @@ class FileIntegrityPage(QWidget):
     def create_baseline(self) -> None:
         raw = self.paths_input.text().strip()
         targets = [p.strip() for p in raw.split(";") if p.strip()] if raw else None
-        name = self._current_baseline()
-        self.create_btn.setEnabled(False)
-        self.create_btn.setText("  Hashing…")
-        try:
-            import file_integrity
+        self._start_worker("create", self._current_baseline(), targets)
 
-            result = file_integrity.create_baseline(self._db(), targets, name=name)
-        except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(self, "Aegis One", f"Could not create baseline:\n{exc}")
+    def _start_worker(self, mode: str, name: str, targets=None) -> None:
+        if self._worker is not None and self._worker.isRunning():
             return
-        finally:
-            self.create_btn.setEnabled(True)
-            self.create_btn.setText("  Create baseline")
+        self._pending_name = name
+        self.create_btn.setEnabled(False)
+        self.verify_btn.setEnabled(False)
+        if mode == "create":
+            self.create_btn.setText("  Hashing…")
+        else:
+            self.verify_btn.setText("  Verifying…")
+        self._worker = _IntegrityWorker(self._db(), mode, name, targets, self)
+        self._worker.done.connect(self._on_worker_done)
+        self._worker.failed.connect(self._on_worker_failed)
+        self._worker.start()
 
+    def _reset_buttons(self) -> None:
+        self.create_btn.setEnabled(True)
+        self.create_btn.setText("  Create baseline")
+        self.verify_btn.setEnabled(True)
+        self.verify_btn.setText("  Verify now")
+
+    def _on_worker_failed(self, message: str) -> None:
+        self._reset_buttons()
+        QMessageBox.warning(self, "Aegis One", f"Integrity operation failed:\n{message}")
+
+    def _on_worker_done(self, result: Dict[str, Any]) -> None:
+        self._reset_buttons()
+        name = self._pending_name
+        if "_risk" in result:            # a verify() payload
+            self._result = result
+            self._risk = result.get("_risk", 0)
+            self._render()
+            changed = int(result.get("changed") or 0) + len(result.get("added") or [])
+            win = self.window()
+            if hasattr(win, "notify"):
+                win.notify(
+                    f"Integrity check: {changed} change(s) detected" if changed
+                    else "Integrity check: all watched files unchanged",
+                    "warning" if changed else "success",
+                )
+            return
+        # a create_baseline() payload
         self.refresh()
         self._result = {}
         self._render()
-        msg = f"Baseline '{name}' stored {result['files']} file(s) in {result['duration']}s."
-        if result["errors"]:
+        msg = f"Baseline '{name}' stored {result.get('files', 0)} file(s) in {result.get('duration', 0)}s."
+        if result.get("errors"):
             msg += f"\n\n{len(result['errors'])} file(s) could not be read and are not protected."
         QMessageBox.information(self, "Aegis One", msg)
         win = self.window()
         if hasattr(win, "notify"):
-            win.notify(f"Integrity baseline '{name}': {result['files']} file(s)", "info")
+            win.notify(f"Integrity baseline '{name}': {result.get('files', 0)} file(s)", "info")
 
     def run_verify(self) -> None:
         name = self._current_baseline()
         if not any(b["baseline"] == name for b in self._baselines):
             QMessageBox.information(self, "Aegis One", "Create a baseline first.")
             return
-        self.verify_btn.setEnabled(False)
-        self.verify_btn.setText("  Verifying…")
-        try:
-            import file_integrity
-
-            self._result = file_integrity.verify(self._db(), name)
-            self._risk = file_integrity.score_changes(self._result)
-        except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(self, "Aegis One", f"Verification failed:\n{exc}")
-            return
-        finally:
-            self.verify_btn.setEnabled(True)
-            self.verify_btn.setText("  Verify now")
-        self._render()
-        changed = int(self._result.get("changed") or 0) + len(self._result.get("added") or [])
-        win = self.window()
-        if hasattr(win, "notify"):
-            win.notify(
-                f"Integrity check: {changed} change(s) detected" if changed
-                else "Integrity check: all watched files unchanged",
-                "warning" if changed else "success",
-            )
+        self._start_worker("verify", name)
 
     def delete_baseline(self) -> None:
         name = self._current_baseline()
