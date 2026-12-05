@@ -50,3 +50,17 @@ Rule: **Only display features that are actually implemented and supported by the
 - Destructive actions require confirmation dialogs.
 - Every page has loading/empty/error states.
 - Unsupported features visible as **Coming Soon** with explanation.
+## Revision — 2026-12-05 (new features)
+
+| Feature | Backend | Where |
+|---|---|---|
+| Archive inspection (zip/tar, nested, zip-bomb caps) | `archive_inspector.py` + `deep_system_scan.scan_bytes` | Scan results; Settings toggle |
+| AES-256-GCM quarantine at rest | `quarantine_crypto.py` | Quarantine header pill, About matrix |
+| SHA-256 allowlist / denylist | `verdicts.py` | Threat Detection ("Trust file"), Settings |
+| Local threat intel (hash / pattern / filename) | `threat_intel.py` | Threat Intel page |
+| Background scheduler | `schedule_runner.py` | Scheduled Scans pill |
+| Diagnostics log | `aegis_log.py` | About → Diagnostics |
+| CLI (scan/hash/intel/quarantine/config) | `aegis_cli.py` | Terminal / CI |
+
+All of these are covered by tests: `test_verdicts`, `test_threat_intel`,
+`test_scheduler`, `test_cli` (44 tests total).

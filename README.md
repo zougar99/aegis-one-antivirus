@@ -49,6 +49,25 @@ python aegis_cli.py config --set scan_archives=false
 
 Exit codes are stable: `0` clean, `1` threats found, `2` usage error, `3` scan error.
 
+## Feature notes
+
+- **Archives** — zip/tar (and .jar/.docx style containers) are opened in memory,
+  members are scanned with the same heuristics, archives nested two levels deep
+  are followed, and expansion is capped to stop zip bombs. Toggle in Settings.
+- **Quarantine encryption** — each isolated file is sealed with AES-256-GCM under
+  a per-install key (`config/quarantine.key`, mode 0600). Restores verify the
+  SHA-256 of the decrypted bytes, so a tampered blob or a lost key is refused
+  rather than written out corrupted. Without the `cryptography` package the app
+  still quarantines and says so.
+- **Verdicts** — a false positive can be trusted by SHA-256 instead of turning
+  scanning off; a known-bad file can be blocked even if heuristics miss it.
+  Managed in Settings → Allowlist / denylist, or from a finding.
+- **Threat intel** — import JSON bundles of hashes/patterns/filename globs. No
+  feed is downloaded automatically; `Threat Intel` also re-checks findings
+  already in the database.
+- **Scheduler** — runs while the app is open, catches up a slot missed while it
+  was closed (within 6 h), and never runs two scans at once.
+
 ## Tests
 
 ```powershell
