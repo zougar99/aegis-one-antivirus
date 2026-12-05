@@ -244,6 +244,7 @@ class ScheduledScansPage(QWidget):
         self._status_timer = QTimer(self)
         self._status_timer.timeout.connect(self._update_runner_status)
         self._status_timer.start(5_000)
+        QTimer.singleShot(600, self._update_runner_status)
         self.refresh()
 
     # ------------------------------------------------------------------ crud ---
@@ -347,7 +348,12 @@ class ScheduledScansPage(QWidget):
         else:
             self.runner_pill.set("scheduler: stopped", "neutral")
 
+    def showEvent(self, event):  # noqa: N802
+        super().showEvent(event)
+        QTimer.singleShot(0, self._update_runner_status)
+
     def refresh(self) -> None:
+        self._update_runner_status()
         rows = self.store.list()
         self.table.setRowCount(0)
         for r in rows:
