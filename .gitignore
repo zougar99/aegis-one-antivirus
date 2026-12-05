@@ -35,3 +35,8 @@ quarantine/
 # generated quality-gate output
 reports/
 ui_preview/
+
+# runtime logs, generated gate output
+logs/
+reports/*.json
+ui_preview/

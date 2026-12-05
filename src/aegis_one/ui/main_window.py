@@ -26,6 +26,7 @@ from .navigation.sidebar import NavEntry, Sidebar
 from .pages.notifications import NotificationsPage
 from .pages.overview import OverviewPage
 from .pages.placeholder import PlaceholderPage
+from .pages.about import AboutPage
 from .pages.firewall import FirewallPage
 from .pages.health import SystemHealthPage
 from .pages.network import NetworkSecurityPage
@@ -67,6 +68,7 @@ _PAGE_CLASSES = {
     "firewall": FirewallPage,
     "privacy": PrivacyPage,
     "scheduled": ScheduledScansPage,
+    "about": AboutPage,
     "scan": ScanCenterPage,
     "threats": ThreatsPage,
     "quarantine": QuarantinePage,
@@ -233,20 +235,6 @@ class MainWindow(QMainWindow):
         for key, cls in _PAGE_CLASSES.items():
             page = cls()
             self._register(key, page)
-        self._register("about", PlaceholderPage(
-            "About Aegis One",
-            "Baseline · honest status",
-            "Aegis One is a Windows cybersecurity prototype baseline. It does not "
-            "guarantee 100% protection and does not replace Microsoft Defender or a "
-            "mature commercial antivirus.\n\n"
-            "Active in this build: signature + heuristic scanning, weighted verdict "
-            "fusion (single engine available), SHA-256 quarantine with integrity "
-            "verification, SQLite history, JSON/CSV export, real-time watchdog "
-            "(optional, user-mode).\n\n"
-            "Unavailable: AI/ML engines, signed updates, firewall/WFP, USB scanning, "
-            "VirusTotal, scheduler — their original modules were corrupted (0xFF) and "
-            "are archived under legacy_corrupted/. They were not guessed or faked.",
-        ))
 
     def _register(self, key: str, page: QWidget) -> None:
         self._pages[key] = page

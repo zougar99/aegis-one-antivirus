@@ -11,6 +11,8 @@ import hashlib
 import time
 from typing import Any, Callable, Dict, List, Optional
 
+from aegis_log import debug_exc
+
 # Indicators used by cyber_defense_audit.py
 SUSPICIOUS_PORTS = {
     4444: "Metasploit", 5555: "Backdoor", 6666: "Backdoor",
@@ -42,6 +44,64 @@ def _sha256(path: str) -> str:
         for chunk in iter(lambda: f.read(65536), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def scan_bytes(data: bytes, name: str = "member") -> Dict[str, Any]:
+    """Scan in-memory content (archive members) without touching the filesystem.
+
+    Returns the same normalized shape as scan_file(), with `file` set to the
+    member name and `file_size` to the real size.
+    """
+    ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    ext = os.path.splitext(name)[1].lower()
+    score = 0
+    reasons: List[str] = []
+    evidence: List[Dict[str, Any]] = []
+
+    if ext in SUSPICIOUS_EXTS:
+        score += 5
+        reasons.append(f"Extension sensible: {ext}")
+        evidence.append({"engine": "heuristic", "signal": "suspicious_extension", "score": 5, "detail": ext})
+
+    chunk = data[: 2 * 1024 * 1024]
+    lower = chunk.lower()
+    for pat in DANGEROUS_PATTERNS:
+        if pat.lower() in lower:
+            ptxt = pat[:40].decode("utf-8", errors="ignore")
+            score += 25
+            reasons.append(f"Pattern: {ptxt}")
+            evidence.append({"engine": "heuristic", "signal": "pattern_match", "score": 25, "detail": ptxt})
+
+    if b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE" in chunk:
+        score = 100
+        reasons.append("EICAR test file")
+        evidence.append({"engine": "signature", "signal": "eicar", "score": 100, "detail": "EICAR test string"})
+
+    if chunk[:2] == b"MZ" and len(chunk) > 0:
+        sample = chunk[:4096]
+        high = sum(1 for b in sample if b > 127)
+        if high / len(sample) > 0.85:
+            score += 15
+            reasons.append("High entropy / possibly packed")
+            evidence.append({"engine": "heuristic", "signal": "high_entropy", "score": 15, "detail": "ratio>0.85"})
+
+    score = max(0, min(100, score))
+    sev = ("critical" if score >= 90 else "high" if score >= 70
+           else "medium" if score >= 45 else "low" if score >= 20 else "clean")
+    return {
+        "file": name, "file_path": name,
+        "sha256": hashlib.sha256(chunk).hexdigest(), "file_size": len(data),
+        "detection_status": "threat" if score >= 60 else ("suspicious" if score >= 20 else "clean"),
+        "is_threat": score >= 60, "risk_score": score,
+        "severity": sev, "threat_level": sev,
+        "detection_method": "archive_heuristic", "method": "archive_heuristic",
+        "evidence": evidence, "reasons": reasons, "threats": reasons,
+        "recommended_action": "quarantine" if score >= 70 else ("review" if score >= 45 else "allow"),
+        "timestamp": ts,
+        "threat_name": reasons[0] if reasons else "Heuristic.Member",
+        "engine_health": [{"name": "signature_heuristic", "available": True, "status": "active"}],
+        "message": "Menace détectée" if score >= 60 else "Aucune menace détectée",
+    }
 
 
 def scan_file(file_path: str, auto_delete: bool = False) -> Dict[str, Any]:
@@ -147,6 +207,55 @@ def scan_file(file_path: str, auto_delete: bool = False) -> Dict[str, Any]:
         "threat_level": sev,
         "recommended_action": action,
     })
+
+    # ---- archive contents (a zip is not "clean" just because its bytes are) ----
+    try:
+        import config as _cfg_mod
+
+        inspect_archives = bool(_cfg_mod.load_config().get("scan_archives", True))
+    except Exception:
+        inspect_archives = True
+    if inspect_archives:
+        try:
+            from archive_inspector import inspect_archive, is_archive, summarize
+
+            if is_archive(file_path):
+                info = inspect_archive(file_path, scan_bytes)
+                result["archive"] = {
+                    "members": info.get("members", 0),
+                    "bytes": info.get("bytes", 0),
+                    "suspicious": [m.get("name") for m in info.get("suspicious_members", [])],
+                    "nested": len(info.get("nested_archives") or []),
+                    "bomb_suspected": bool(info.get("bomb_suspected")),
+                    "note": info.get("note") or summarize(info),
+                }
+                if info.get("suspicious_members"):
+                    worst = max(m.get("risk_score", 0) for m in info["suspicious_members"])
+                    score = max(score, int(worst))
+                    for m in info["suspicious_members"][:6]:
+                        reasons.append(f"Archive member: {m['name']} (score {m['risk_score']})")
+                        evidence.append({
+                            "engine": "archive", "signal": "member_threat",
+                            "score": int(m.get("risk_score", 0)), "detail": m.get("name"),
+                        })
+                    reasons.insert(0, f"Threat inside archive: {info['suspicious_members'][0]['name']}")
+                    result["threat_name"] = f"Archive.{info['suspicious_members'][0].get('threat_name', 'Threat')}"
+                if info.get("bomb_suspected"):
+                    score = max(score, 72)
+                    reasons.append("Possible archive bomb (extreme compression ratio)")
+                score = max(0, min(100, score))
+                is_threat = score >= 60
+                sev = ("critical" if score >= 90 else "high" if score >= 70
+                       else "medium" if score >= 45 else "low" if score >= 20 else "clean")
+                result.update({
+                    "risk_score": score, "threats": reasons, "reasons": reasons,
+                    "evidence": evidence, "is_threat": is_threat,
+                    "detection_status": "threat" if is_threat else ("suspicious" if score >= 20 else "clean"),
+                    "severity": sev, "threat_level": sev,
+                    "recommended_action": "quarantine" if score >= 70 else ("review" if score >= 45 else "allow"),
+                })
+        except Exception:
+            debug_exc("deep_scan", "inspect archive")
 
     if is_threat:
         result["message"] = f"Menace détectée (score {score})"

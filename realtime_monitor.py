@@ -78,13 +78,10 @@ class RealTimeMonitor:
         self._watch_paths = self._resolve_paths(paths)
         self._stop.clear()
         self.is_monitoring = True
-        # Create a scan session record so realtime findings can be persisted safely.
-        try:
-            import database_manager as db
-
-            self._scan_id = db.create_scan("realtime", target=";".join(self._watch_paths)[:500], profile="realtime")
-        except Exception:
-            self._scan_id = None
+        # The scan session is created lazily on the first detection: starting the
+        # monitor must not write an empty scan row (that used to fill Scan History
+        # with dozens of 0-file "realtime" entries every time the app started).
+        self._scan_id = None
         self._thread = threading.Thread(target=self._worker, daemon=True, name="aegis-rt-worker")
         self._thread.start()
         if _WATCHDOG_AVAILABLE and self._watch_paths:
@@ -205,12 +202,61 @@ class RealTimeMonitor:
                         f"Realtime detection ({kind}): {path} score={res.get('risk_score', 0)}",
                         severity="critical",
                     )
+                    self._maybe_auto_quarantine(path, res)
                 except Exception as log_err:
                     self._stats["errors"] += 1
                     self._stats["last_error"] = f"threat log failed: {log_err}"
         except Exception as e:
             self._stats["errors"] += 1
             self._stats["last_error"] = str(e)
+
+    def _maybe_auto_quarantine(self, path: str, res: dict) -> None:
+        """Isolate confirmed threats when the user enabled auto-quarantine."""
+        try:
+            import config
+
+            if not config.load_config().get("auto_quarantine"):
+                return
+        except Exception:
+            return
+        # Only act on the worst tier: quarantining on a heuristic hunch would
+        # delete user files on a maybe.
+        if str(res.get("threat_level") or res.get("severity") or "").lower() not in ("critical", "high"):
+            return
+        try:
+            from quarantine_manager import get_manager
+
+            result = get_manager().quarantine_file(path, threat_info=res) or {}
+            ok = bool(result.get("ok", result.get("success")))
+            msg = result.get("message") or result.get("error") or ("isolated" if ok else "failed")
+            self._stats["auto_quarantined"] = self._stats.get("auto_quarantined", 0) + (1 if ok else 0)
+            import database_manager as db
+
+            db.add_event(
+                "realtime_quarantine",
+                f"{'Auto-quarantined' if ok else 'Auto-quarantine failed for'} {path}: {msg}",
+                severity="warning" if ok else "error",
+            )
+        except Exception as exc:  # noqa: BLE001
+            self._stats["errors"] += 1
+            self._stats["last_error"] = f"auto-quarantine failed: {exc}"
+
+    def _flush_session(self) -> None:
+        """Close the realtime scan session if one was opened by a detection."""
+        if self._scan_id is None:
+            return
+        try:
+            import database_manager as db
+
+            db.finish_scan(
+                int(self._scan_id), "completed",
+                int(self._stats.get("files_scanned") or 0),
+                int(self._stats.get("threats_detected") or 0),
+                int(self._stats.get("errors") or 0),
+            )
+        except Exception:
+            pass
+        self._scan_id = None
 
     def stop_monitoring(self) -> None:
         self._stop.set()
@@ -224,21 +270,13 @@ class RealTimeMonitor:
         self.is_monitoring = False
         if self._thread and self._thread.is_alive():
             self._thread.join(timeout=2.0)
+        self._flush_session()
         try:
             import database_manager as db
 
-            if self._scan_id is not None:
-                db.finish_scan(
-                    int(self._scan_id),
-                    "completed",
-                    int(self._stats.get("files_scanned") or 0),
-                    int(self._stats.get("threats_detected") or 0),
-                    int(self._stats.get("errors") or 0),
-                )
             db.add_event("realtime", "Realtime monitor stopped", severity="info")
         except Exception:
             pass
-        self._scan_id = None
 
     def get_status(self) -> Dict[str, Any]:
         return {

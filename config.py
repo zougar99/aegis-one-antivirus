@@ -78,6 +78,10 @@ _DEFAULTS = {
     "ui_theme": "dark",
     "ui_accent": "teal",
     "onboarding_done": False,
+    "scan_archives": True,
+    "archive_max_members": 2000,
+    "file_verdicts": {},
+    "silent_mode": False,
 }
 
 # Keys kept as free-form passthrough (never dropped on save).
@@ -137,6 +141,12 @@ def load_config() -> dict:
     cfg["realtime_protection"] = bool(cfg.get("realtime_protection") or cfg.get("realtime_enabled"))
     if not isinstance(cfg.get("suspicious_extensions"), list):
         cfg["suspicious_extensions"] = list(_DEFAULTS["suspicious_extensions"])
+    try:
+        cfg["archive_max_members"] = max(10, min(20000, int(cfg.get("archive_max_members", 2000))))
+    except Exception:
+        cfg["archive_max_members"] = 2000
+    if not isinstance(cfg.get("file_verdicts"), dict):
+        cfg["file_verdicts"] = {}
     return cfg
 
 
