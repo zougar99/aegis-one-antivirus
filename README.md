@@ -67,6 +67,15 @@ Exit codes are stable: `0` clean, `1` threats found, `2` usage error, `3` scan e
   already in the database.
 - **Scheduler** — runs while the app is open, catches up a slot missed while it
   was closed (within 6 h), and never runs two scans at once.
+- **Persistence audit** — lists every autorun location on the machine (Windows
+  Run keys, Winlogon, IFEO debuggers, startup folders, services, scheduled
+  tasks, WMI consumers; Linux XDG autostart, systemd, cron, shell profiles;
+  macOS launchd/login items) and scores each one. Read-only: nothing is
+  disabled or deleted from this page.
+- **Vulnerability scan** — compares installed Python package versions against a
+  bundled advisory table and lists the exact fixed version plus the upgrade
+  command. Static and offline by design (13 package families, table dated in
+  the UI). Packages outside the table are shown as *not covered*, not as safe.
 
 ## Tests
 
@@ -75,6 +84,9 @@ python -m unittest tests.test_smoke -v
 ```
 
 `tests/test_smoke.py` includes an EICAR detection check (safe test string, not real malware).
+
+Full suite: 68 tests across smoke, CLI, verdicts, threat intel, scheduler,
+persistence, vulnerabilities, quarantine hardening and UI contracts.
 
 ## Architecture (current)
 

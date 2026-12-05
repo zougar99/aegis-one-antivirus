@@ -61,6 +61,15 @@ Rule: **Only display features that are actually implemented and supported by the
 | Background scheduler | `schedule_runner.py` | Scheduled Scans pill |
 | Diagnostics log | `aegis_log.py` | About → Diagnostics |
 | CLI (scan/hash/intel/quarantine/config) | `aegis_cli.py` | Terminal / CI |
+| Persistence / autoruns audit (read-only) | `persistence_audit.py` | Persistence page |
+| Vulnerability scan of installed packages | `vuln_scan.py` | Vulnerabilities page |
 
 All of these are covered by tests: `test_verdicts`, `test_threat_intel`,
-`test_scheduler`, `test_cli` (44 tests total).
+`test_scheduler`, `test_cli`, `test_persistence`, `test_vulnerabilities`
+(68 tests total).
+
+**Honest limits of the vulnerability page:** the advisory table in
+`vuln_scan.py` is curated and static (13 package families, dated
+`TABLE_VERSION`). It never contacts a network. A package outside the table is
+reported as *not covered*, never as safe, and the UI shows that caveat on the
+page itself.

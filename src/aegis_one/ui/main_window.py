@@ -39,6 +39,7 @@ from .pages.rtp import RealtimeProtectionPage
 from .pages.reports import ReportsPage
 from .pages.scan_center import ScanCenterPage
 from .pages.settings_page import SettingsPage
+from .pages.vulnerabilities import VulnerabilitiesPage
 from .pages.threats import ThreatsPage
 from .theme import icons
 from .theme import tokens as T
@@ -60,6 +61,7 @@ NAV_ENTRIES = [
     NavEntry("notifications", "Notifications", "Management", "bell", ""),
     NavEntry("intel", "Threat Intel", "Management", "database", ""),
     NavEntry("persistence", "Persistence", "Security", "list", ""),
+    NavEntry("vulns", "Vulnerabilities", "Security", "shield-alert", ""),
     NavEntry("settings", "Settings", "Management", "settings", ""),
     NavEntry("about", "About", "Management", "about", ""),
 ]
@@ -75,6 +77,7 @@ _PAGE_CLASSES = {
     "about": AboutPage,
     "intel": ThreatIntelPage,
     "persistence": PersistencePage,
+    "vulns": VulnerabilitiesPage,
     "scan": ScanCenterPage,
     "threats": ThreatsPage,
     "quarantine": QuarantinePage,
