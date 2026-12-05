@@ -8,6 +8,7 @@ if they existed — this page never lies about capability.
 
 from __future__ import annotations
 
+import os
 from typing import Any, Dict
 
 from PySide6.QtCore import Qt
@@ -87,6 +88,13 @@ class SettingsPage(QWidget):
             "Aggressive lowers the action thresholds (more detections, more false positives).",
             "Caption", True,
         ))
+        self.scan_archives = QCheckBox()
+        scan_body.addWidget(_switch_row(
+            "Inspect archive contents",
+            "Opens zip/tar members in memory and scans them. Nested archives are "
+            "followed two levels deep; nothing is extracted to disk.",
+            self.scan_archives,
+        ))
         root.addWidget(scan_card)
 
         # ----------------------------------------------------- protection ---
@@ -134,6 +142,37 @@ class SettingsPage(QWidget):
         ))
         root.addWidget(priv_card)
 
+        # -------------------------------------------------------- verdicts ---
+        verdict_card, verdict_body = make_card(
+            "Allowlist / denylist", "Per-file verdicts keyed by SHA-256", icon="check",
+        )
+        self.verdict_summary = label("No verdicts stored.", "Muted", wrap=True)
+        verdict_body.addWidget(self.verdict_summary)
+        vrow = QHBoxLayout()
+        vrow.setSpacing(10)
+        self.trust_path = QLineEdit()
+        self.trust_path.setPlaceholderText("Path to a file you want to trust or block…")
+        vrow.addWidget(self.trust_path, 1)
+        trust_btn = QPushButton("  Trust")
+        trust_btn.setIcon(icons.icon("check", T.TEXT, 15))
+        trust_btn.clicked.connect(lambda: self._set_verdict("trusted"))
+        vrow.addWidget(trust_btn)
+        block_btn = QPushButton("  Block")
+        block_btn.setIcon(icons.icon("shield-alert", T.DANGER, 15))
+        block_btn.clicked.connect(lambda: self._set_verdict("blocked"))
+        vrow.addWidget(block_btn)
+        export_btn = QPushButton("  Export")
+        export_btn.setIcon(icons.icon("download", T.TEXT, 15))
+        export_btn.clicked.connect(self._export_verdicts)
+        vrow.addWidget(export_btn)
+        verdict_body.addLayout(vrow)
+        verdict_body.addWidget(label(
+            "Trusted files are reported clean on every later scan. Blocked files are "
+            "always reported as threats, even if the heuristics miss them.",
+            "Caption", True,
+        ))
+        root.addWidget(verdict_card)
+
         # -------------------------------------------------- sandboxie/dev ---
         dev_card, dev_body = make_card("Sandboxie integration (optional)", "Launch tools sandboxed", icon="box")
         self.sandboxie_enabled = QCheckBox()
@@ -179,6 +218,54 @@ class SettingsPage(QWidget):
         root.addStretch(1)
         self.refresh()
 
+    # -------------------------------------------------------------- verdicts ---
+    def _refresh_verdicts(self) -> None:
+        try:
+            import verdicts
+
+            items = verdicts.all_verdicts()
+        except Exception:
+            items = []
+        if not items:
+            self.verdict_summary.setText("No verdicts stored.")
+            return
+        trusted = sum(1 for i in items if i["verdict"] == "trusted")
+        blocked = len(items) - trusted
+        self.verdict_summary.setText(
+            f"{trusted} trusted file(s), {blocked} blocked file(s) — identified by content hash."
+        )
+
+    def _set_verdict(self, verdict: str) -> None:
+        from PySide6.QtWidgets import QMessageBox
+
+        path = self.trust_path.text().strip().strip('"')
+        if not path or not os.path.isfile(path):
+            QMessageBox.information(self, "Aegis One", "Enter the path to an existing file.")
+            return
+        import verdicts
+
+        ok, msg, sha = verdicts.set_for_path(path, verdict)
+        self.status.setText(
+            f"{'Trusted' if verdict == 'trusted' else 'Blocked'} {os.path.basename(path)} "
+            f"({sha[:10]}…)" if ok else f"Failed: {msg}"
+        )
+        if ok:
+            self.trust_path.clear()
+        self._refresh_verdicts()
+
+    def _export_verdicts(self) -> None:
+        from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export verdicts", "aegis-verdicts.json", "JSON (*.json)"
+        )
+        if not path:
+            return
+        import verdicts
+
+        n = verdicts.export(path)
+        QMessageBox.information(self, "Aegis One", f"Exported {n} verdict(s) to\n{path}")
+
     # ------------------------------------------------------------- binding ---
     def refresh(self) -> None:
         from ..services.backend import load_config
@@ -188,6 +275,9 @@ class SettingsPage(QWidget):
         c = self._cfg
         self.max_size.setValue(int(c.get("max_file_size_mb", 50) or 50))
         self.realtime.setChecked(bool(c.get("realtime_enabled") or c.get("realtime_protection")))
+        if hasattr(self, "scan_archives"):
+            self.scan_archives.setChecked(bool(c.get("scan_archives", True)))
+        self._refresh_verdicts()
         paths = c.get("realtime_paths") or []
         self.realtime_paths.setText(";".join(str(p) for p in paths) if isinstance(paths, list) else str(paths))
         self.auto_quarantine.setChecked(bool(c.get("auto_quarantine")))
@@ -211,6 +301,7 @@ class SettingsPage(QWidget):
             "realtime_protection": self.realtime.isChecked(),
             "realtime_paths": [p.strip() for p in self.realtime_paths.text().split(";") if p.strip()],
             "auto_quarantine": self.auto_quarantine.isChecked(),
+            "scan_archives": self.scan_archives.isChecked(),
             "local_only_mode": self.local_only.isChecked(),
             "telemetry_enabled": self.telemetry.isChecked(),
             "external_reputation_enabled": self.external_rep.isChecked(),

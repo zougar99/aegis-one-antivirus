@@ -408,6 +408,10 @@ class EmptyState(QWidget):
         lay.setContentsMargins(12, 18 if not compact else 10, 12, 18 if not compact else 10)
         lay.setSpacing(6)
         lay.setAlignment(Qt.AlignCenter)
+        # Reserve room for icon + title + two wrapped lines. Without an explicit
+        # minimum the parent card compresses the block and the explanation clips.
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setMinimumHeight(96 if compact else 150)
         ic = QLabel()
         ic.setPixmap(icons.pixmap(icon, fg, 26 if not compact else 20))
         ic.setAlignment(Qt.AlignCenter)
@@ -418,7 +422,18 @@ class EmptyState(QWidget):
         if message:
             m = label(message, "Muted", wrap=True)
             m.setAlignment(Qt.AlignCenter)
-            m.setMaximumWidth(460)
+            m.setWordWrap(True)
+            # Fill the container width (capped for readability) so Qt has a real
+            # width to wrap against; a narrow label collapses to one line and
+            # clips the rest.
+            m.setMinimumWidth(320)
+            m.setMaximumWidth(560)
+            # A wrapping QLabel defaults to a height that fits one line; switch
+            # to height-for-width so the block grows instead of clipping the text.
+            pol = m.sizePolicy()
+            pol.setHeightForWidth(True)
+            m.setSizePolicy(pol)
+            m.setMinimumHeight(34 if not compact else 0)
             lay.addWidget(m, 0, Qt.AlignHCenter)
 
 

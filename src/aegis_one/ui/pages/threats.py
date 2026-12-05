@@ -152,6 +152,14 @@ class ThreatsPage(QWidget):
         self.quarantine_btn.setIcon(icons.icon("box", T.DANGER, 15))
         self.quarantine_btn.clicked.connect(self.quarantine_selected)
         bar.addWidget(self.quarantine_btn)
+        self.trust_btn = QPushButton("  Trust file")
+        self.trust_btn.setIcon(icons.icon("check", T.TEXT, 15))
+        self.trust_btn.setToolTip(
+            "Allowlist this exact file by SHA-256. It will be reported clean on "
+            "every later scan until you remove the verdict."
+        )
+        self.trust_btn.clicked.connect(self.trust_selected)
+        bar.addWidget(self.trust_btn)
         body.addLayout(bar)
 
         self.table = QTableWidget(0, 6)
@@ -223,8 +231,16 @@ class ThreatsPage(QWidget):
             for c, item in enumerate(vals):
                 self.table.setItem(i, c, item)
         has_rows = bool(rows)
-        self.table.setVisible(has_rows)
+        # The table keeps its header even when empty so the columns stay legible;
+        # the empty-state explains why there are no rows.
+        self.table.setVisible(True)
         self.empty.setVisible(not has_rows)
+        if not has_rows:
+            self.table.setMinimumHeight(0)
+            self.table.setMaximumHeight(0)
+        else:
+            self.table.setMinimumHeight(330)
+            self.table.setMaximumHeight(16777215)
 
 
     def _selected_row(self) -> Dict[str, Any]:
@@ -241,6 +257,34 @@ class ThreatsPage(QWidget):
         dlg = ThreatDetailDialog(row, self)
         dlg.quarantine_btn.clicked.connect(lambda: (dlg.accept(), self._quarantine(row)))
         dlg.exec()
+
+    def trust_selected(self) -> None:
+        """Allowlist the selected finding by content hash (false-positive handling)."""
+        row = self._selected_row()
+        if not row:
+            QMessageBox.information(self, "Aegis One", "Select a finding first.")
+            return
+        sha = str(row.get("sha256") or "")
+        path = str(row.get("file_path") or row.get("file") or "")
+        if not sha:
+            QMessageBox.warning(self, "Aegis One", "This finding has no SHA-256, so it cannot be allowlisted.")
+            return
+        if QMessageBox.question(
+            self, "Trust this file?",
+            f"{path}\n\nSHA-256 {sha[:16]}…\n\n"
+            "Trusted files are reported clean on all later scans. Only do this if you "
+            "are sure the detection is a false positive.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        ) != QMessageBox.Yes:
+            return
+        import verdicts
+
+        ok, msg = verdicts.set_verdict(sha, "trusted")
+        win = self.window()
+        if hasattr(win, "notify"):
+            win.notify(f"Allowlisted {path}" if ok else f"Could not allowlist: {msg}",
+                       "success" if ok else "danger")
+        self.refresh()
 
     def quarantine_selected(self) -> None:
         row = self._selected_row()

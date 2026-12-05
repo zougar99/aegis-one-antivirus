@@ -143,6 +143,36 @@ def scan_file(file_path: str, auto_delete: bool = False) -> Dict[str, Any]:
     except Exception:
         result["sha256"] = ""
 
+    # ---- user verdicts (allowlist / denylist) win over heuristics ----
+    try:
+        import config as _cfg
+
+        verdicts = _cfg.load_config().get("file_verdicts") or {}
+    except Exception:
+        verdicts = {}
+    verdict = verdicts.get(result.get("sha256") or "")
+    if verdict == "trusted":
+        result.update({
+            "detection_status": "clean", "is_threat": False, "risk_score": 0,
+            "severity": "clean", "threat_level": "clean", "recommended_action": "allow",
+            "detection_method": "allowlist", "method": "allowlist",
+            "message": "Trusted by user (SHA-256 allowlist)",
+            "user_verdict": "trusted",
+        })
+        return result
+    if verdict == "blocked":
+        result.update({
+            "detection_status": "threat", "is_threat": True, "risk_score": 100,
+            "severity": "critical", "threat_level": "critical", "recommended_action": "quarantine",
+            "detection_method": "denylist", "method": "denylist",
+            "reasons": ["Blocked by user (SHA-256 denylist)"],
+            "threats": ["Blocked by user (SHA-256 denylist)"],
+            "threat_name": "User.Blocked",
+            "message": "Blocked by user (SHA-256 denylist)",
+            "user_verdict": "blocked",
+        })
+        return result
+
     ext = os.path.splitext(file_path)[1].lower()
     score = 0
     reasons: List[str] = []
