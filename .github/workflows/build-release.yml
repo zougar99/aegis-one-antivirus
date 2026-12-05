@@ -40,7 +40,23 @@ jobs:
           pip install PySide6 psutil watchdog cryptography pyyaml
       - name: Run test suite
         # The release job depends on this, so a broken build can never ship.
-        run: python -m unittest tests.test_smoke tests.test_cli tests.test_config_service tests.test_core_models tests.test_persistence tests.test_quarantine_hardening tests.test_scan_contract tests.test_scheduler tests.test_threat_intel tests.test_ui_smoke tests.test_verdicts tests.test_vulnerabilities tests.test_integrity tests.test_syntax tests.test_performance tests.test_build_config -v
+        # stdout goes to the job summary as well as the log: the log blob is not
+        # always reachable from every client, and a gate whose failure reason is
+        # invisible is not a gate.
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $mods = "tests.test_smoke tests.test_cli tests.test_config_service tests.test_core_models tests.test_persistence tests.test_quarantine_hardening tests.test_scan_contract tests.test_scheduler tests.test_threat_intel tests.test_ui_smoke tests.test_verdicts tests.test_vulnerabilities tests.test_integrity tests.test_syntax tests.test_performance tests.test_build_config"
+          $log = "tests.log"
+          python -m unittest $mods.Split(" ") -v *>&1 | Tee-Object -FilePath $log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "## Test failures"
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '```'
+            Get-Content $log | Select-String -Pattern "FAIL:|ERROR:|AssertionError|Traceback|Error:" -Context 0,6 | ForEach-Object { $_ } | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '```'
+            exit $code
+          }
 
   build:
     name: Build Windows executable
