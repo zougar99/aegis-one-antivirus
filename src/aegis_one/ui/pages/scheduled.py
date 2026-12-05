@@ -27,6 +27,7 @@ from ..components.common import (
     Pill,
     PageHeader, label, make_card, style_table,
 )
+from ..components.lifecycle import VisiblePoller
 from ..theme import icons
 from ..theme import tokens as T
 
@@ -158,7 +159,7 @@ def next_run_ts(cadence: str, time_of_day: str, from_ts: Optional[float] = None)
     return candidate
 
 
-class ScheduledScansPage(QWidget):
+class ScheduledScansPage(QWidget, VisiblePoller):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.store = ScheduleStore()
@@ -241,10 +242,7 @@ class ScheduledScansPage(QWidget):
         root.addStretch(1)
         # The real runner lives in the shell (one instance, started at launch);
         # the page only reflects its state. See main_window._start_scheduler.
-        self._status_timer = QTimer(self)
-        self._status_timer.timeout.connect(self._update_runner_status)
-        self._status_timer.start(5_000)
-        QTimer.singleShot(600, self._update_runner_status)
+        self.setup_poll(5_000, self._update_runner_status)
         self.refresh()
 
     # ------------------------------------------------------------------ crud ---
@@ -349,8 +347,8 @@ class ScheduledScansPage(QWidget):
             self.runner_pill.set("scheduler: stopped", "neutral")
 
     def showEvent(self, event):  # noqa: N802
-        super().showEvent(event)
-        QTimer.singleShot(0, self._update_runner_status)
+        super().showEvent(event)   # VisiblePoller starts the timer + refreshes once
+
 
     def refresh(self) -> None:
         self._update_runner_status()

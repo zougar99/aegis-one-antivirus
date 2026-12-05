@@ -57,6 +57,9 @@ INFO = ACCENT2
 # --------------------------------------------------------------------------
 FONT_FAMILY = "Segoe UI"
 FONT_MONO = "Consolas"
+FONT_MONO_FALLBACKS = ["JetBrains Mono", "Cascadia Mono", "Menlo", "DejaVu Sans Mono", "Liberation Mono", "monospace"]
+# tabular figures matter for counters/hashes; these are the weights the UI uses
+FS_CODE = 12.5
 # Platform fallbacks are applied in qss.py and the font loader.
 FONT_FALLBACKS = ["Inter", "SF Pro Text", "Ubuntu", "DejaVu Sans", "Noto Sans", "Arial"]
 
@@ -107,3 +110,23 @@ def with_alpha(hex_color: str, alpha: int) -> str:
         h = h[:6]
     r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
     return f"rgba({r}, {g}, {b}, {alpha})"
+
+
+# --------------------------------------------------------------------------
+# Syntax palette — tuned for the navy surface, checked for AA contrast on CARD
+# --------------------------------------------------------------------------
+SYNTAX = {
+    "kw":     "#7DD3FC",   # keywords: cool blue, reads as structure
+    "str":    "#86EFAC",   # strings: green
+    "com":    "#5C7186",   # comments: deliberately dim
+    "num":    "#FCA5A5",   # numbers: soft red
+    "func":   "#C4B5FD",   # functions/methods: violet
+    "op":     "#8899AA",   # operators: muted
+    "var":    "#E2E8F0",   # variables
+    "danger": "#2DD4BF",   # suspicious call: accent, bold (see codeview)
+    "plain":  "#D6E2EE",
+    "gutter": "#3D5266",
+    "linehl": "#16293A",
+    "selection": "#1F3D52",
+    "codebg": "#0A1420",
+}

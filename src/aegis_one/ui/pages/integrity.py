@@ -192,6 +192,8 @@ class FileIntegrityPage(QWidget):
         self.table.setHorizontalHeaderLabels(["Kind", "Path", "Detail", "Changed"])
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setToolTip("Double-click a changed file to read it with syntax highlighting")
+        self.table.doubleClicked.connect(lambda _i: self.inspect_selected())
         self.table.setMinimumHeight(300)
         style_table(self.table)
         changes_body.addWidget(self.table)
@@ -330,6 +332,28 @@ class FileIntegrityPage(QWidget):
         with open(path, "w", encoding="utf-8") as fh:
             json.dump({"format": "aegis-integrity-v1", "result": self._result}, fh, indent=2)
         QMessageBox.information(self, "Aegis One", f"Exported to\n{path}")
+
+    def inspect_selected(self) -> None:
+        """Open the selected changed file in the code viewer.
+
+        Removed files cannot be opened — the viewer explains that rather than
+        showing a blank pane.
+        """
+        row = self.table.currentRow()
+        if row < 0:
+            return
+        kind_item = self.table.item(row, 0)
+        path_item = self.table.item(row, 1)
+        if path_item is None:
+            return
+        kind = (kind_item.text() if kind_item else "").split(" ")[0]
+        path = path_item.text()
+        if not path:
+            return
+        from ..dialogs.code_dialog import open_code_dialog
+
+        title = "Inspect — changed file" if kind != "removed" else "Removed file"
+        open_code_dialog(self, path, title=title)
 
     def _show_category(self, key: str) -> None:
         items = self._result.get(key) or []

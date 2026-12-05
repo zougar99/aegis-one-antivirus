@@ -18,11 +18,13 @@ def _bootstrap_paths():
 
 
 def _resolve_icon(root: str) -> str:
+    # Prefer the multi-resolution .ico so Windows picks the right frame for the
+    # taskbar (16/20/24) and Alt-Tab (48+) instead of downscaling one bitmap.
     for name in (
         os.path.join("assets", "icons", "aegis-one.ico"),
-        os.path.join("assets", "brand", "aegis-one-icon-512.png"),
         "aegis_one.ico",
-        "aegis_one.png",
+        os.path.join("assets", "brand", "aegis-one-icon-512.png"),
+        os.path.join("assets", "icons", "aegis-one-256.png"),
     ):
         p = os.path.join(root, name)
         if os.path.isfile(p):

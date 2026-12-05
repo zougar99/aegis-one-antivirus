@@ -47,6 +47,8 @@ CAPABILITIES: List[Tuple[str, str, str]] = [
      "Static advisory table, 13 package families; no live CVE feed by design."),
     ("File integrity baselines", "working",
      "SHA-256 per file; detects modification, removal, addition and timestomping."),
+    ("Code inspector + syntax highlighting", "working",
+     "17 languages, line numbers, flags known-abused API calls; never executes code."),
     ("Network visibility", "working",
      "Local socket table + known-bad port matching; no blocking."),
     ("Firewall control", "absent",

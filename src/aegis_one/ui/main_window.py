@@ -38,6 +38,7 @@ from .pages.quarantine import QuarantinePage
 from .pages.rtp import RealtimeProtectionPage
 from .pages.reports import ReportsPage
 from .pages.scan_center import ScanCenterPage
+from .pages.code_inspector import CodeInspectorPage
 from .pages.integrity import FileIntegrityPage
 from .pages.settings_page import SettingsPage
 from .pages.vulnerabilities import VulnerabilitiesPage
@@ -64,6 +65,7 @@ NAV_ENTRIES = [
     NavEntry("persistence", "Persistence", "Security", "list", ""),
     NavEntry("vulns", "Vulnerabilities", "Security", "shield-alert", ""),
     NavEntry("integrity", "File Integrity", "Security", "lock", ""),
+    NavEntry("code", "Code Inspector", "Security", "file", ""),
     NavEntry("settings", "Settings", "Management", "settings", ""),
     NavEntry("about", "About", "Management", "about", ""),
 ]
@@ -81,6 +83,7 @@ _PAGE_CLASSES = {
     "persistence": PersistencePage,
     "vulns": VulnerabilitiesPage,
     "integrity": FileIntegrityPage,
+    "code": CodeInspectorPage,
     "scan": ScanCenterPage,
     "threats": ThreatsPage,
     "quarantine": QuarantinePage,
@@ -246,13 +249,41 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------- building ---
     def _build_pages(self) -> None:
-        for key, cls in _PAGE_CLASSES.items():
+        """Create only the first page up front; the rest are built on demand.
+
+        Building all pages eagerly cost ~2500 widgets and most of the startup
+        time, all of it for screens the user may never open. Pages are pure
+        widgets with no cross-page wiring, so deferring them is safe: the shell
+        asks for a page in navigate() and caches it here.
+        """
+        self._page_classes = dict(_PAGE_CLASSES)
+        self._ensure_page("overview")
+
+    def _ensure_page(self, key: str) -> Optional[QWidget]:
+        page = self._pages.get(key)
+        if page is not None:
+            return page
+        cls = self._page_classes.get(key)
+        if cls is None:
+            return None
+        try:
             page = cls()
-            self._register(key, page)
+        except Exception as exc:  # a broken page must not take the shell down
+            page = PlaceholderPage(
+                key.title(), "Build error",
+                f"This page failed to build and was replaced so the rest of the app keeps working:\n{exc}",
+            )
+            page.setObjectName("PageBody")
+        self._register(key, page)
+        return page
 
     def _register(self, key: str, page: QWidget) -> None:
         self._pages[key] = page
         self.stack.addWidget(page)
+
+    def loaded_page_count(self) -> int:
+        """How many pages are actually constructed (used by perf tests)."""
+        return len(self._pages)
 
     def _build_statusbar(self) -> None:
         sb = self.statusBar()
@@ -275,7 +306,7 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------ navigation ---
     def navigate(self, key: str) -> None:
-        page = self._pages.get(key)
+        page = self._ensure_page(key)
         if page is None:
             return
         entry = next((e for e in NAV_ENTRIES if e.key == key), None)

@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 from ..components.common import (
     MetricRow, PageHeader, Pill, StatTile, hline, label, make_card,
 )
+from ..components.lifecycle import VisiblePoller
 from ..theme import icons
 from ..theme import tokens as T
 
@@ -31,7 +32,7 @@ def _monitor():
     return rt
 
 
-class RealtimeProtectionPage(QWidget):
+class RealtimeProtectionPage(QWidget, VisiblePoller):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._monitor = None
@@ -120,10 +121,9 @@ class RealtimeProtectionPage(QWidget):
         root.addWidget(help_card)
         root.addStretch(1)
 
-        self._timer = QTimer(self)
-        self._timer.timeout.connect(self._refresh_status)
-        self._timer.start(1500)
-        self._refresh_status()
+        # Poll only while the page is visible (VisiblePoller stops the timer on
+        # hide/minimise). 1.5s is still fresh when the user is looking at it.
+        self.setup_poll(1500, self._refresh_status)
 
     # ------------------------------------------------------------- control ---
     def _start(self) -> None:

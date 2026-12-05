@@ -106,6 +106,11 @@ class PersistencePage(QWidget):
         self.detail_btn.setIcon(icons.icon("info", T.TEXT, 15))
         self.detail_btn.clicked.connect(self.show_details)
         bar.addWidget(self.detail_btn)
+        self.code_btn = QPushButton("  Inspect code")
+        self.code_btn.setIcon(icons.icon("file", T.TEXT, 15))
+        self.code_btn.setToolTip("Open the target script with syntax highlighting and highlighted dangerous calls")
+        self.code_btn.clicked.connect(self.inspect_code)
+        bar.addWidget(self.code_btn)
         list_body.addLayout(bar)
 
         self.table = QTableWidget(0, 4)
@@ -180,6 +185,47 @@ class PersistencePage(QWidget):
                 fh, indent=2, ensure_ascii=False,
             )
         QMessageBox.information(self, "Aegis One", f"Exported {len(self._entries)} entries to\n{path}")
+
+    def inspect_code(self) -> None:
+        """Open the file an autorun entry points at, in the syntax-highlighted viewer.
+
+        Autoruns store either an absolute path, a command line, or a shell
+        snippet. We resolve the first token that looks like a real file and open
+        that; if nothing resolves, say so instead of opening an empty viewer.
+        """
+        row = self.table.currentRow()
+        if row < 0:
+            QMessageBox.information(self, "Aegis One", "Select an entry first.")
+            return
+        item = self.table.item(row, 0)
+        idx = item.data(Qt.UserRole) if item is not None else None
+        if idx is None or idx >= len(self._filtered):
+            return
+        entry = self._filtered[idx]
+        candidate = entry.get("details_path") or ""
+        if not candidate:
+            import re as _re
+            import os as _os
+
+            cmd = str(entry.get("command") or "")
+            for tok in _re.split(r'[\s"\']+', cmd):
+                tok = tok.strip().rstrip(",")
+                if not tok or tok.startswith("-"):
+                    continue
+                expanded = _os.path.expandvars(_os.path.expanduser(tok))
+                if _os.path.isfile(expanded):
+                    candidate = expanded
+                    break
+        if not candidate:
+            QMessageBox.information(
+                self, "Aegis One",
+                "This entry does not point at a readable file (it may be a service, "
+                "a registry value or a shell snippet).\n\nCommand:\n" + str(entry.get("command") or "—"),
+            )
+            return
+        from ..dialogs.code_dialog import open_code_dialog
+
+        open_code_dialog(self, candidate, title=f"Inspect — {entry.get('name') or 'autorun'}")
 
     def show_details(self) -> None:
         rows = self.table.selectionModel().selectedRows() if self.table.selectionModel() else []

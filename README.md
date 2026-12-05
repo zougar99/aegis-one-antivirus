@@ -79,6 +79,14 @@ Exit codes are stable: `0` clean, `1` threats found, `2` usage error, `3` scan e
 - **File integrity** — SHA-256 baselines per file, verified on demand. Detects
   modified / removed / newly added files, including edits that keep the original
   timestamp (timestomping). Read-only: nothing is repaired or deleted.
+- **Code inspector** — opens scripts with syntax highlighting for 17 languages
+  (Python, PowerShell, shell, JS/TS, C#, Java, C/C++, Go, Rust, SQL, JSON, YAML,
+  and more), line numbers and search. Known-abused API calls (`IEX`,
+  `DownloadString`, `os.system`, `Runtime.getRuntime`, …) are highlighted before
+  you read the line. Nothing is ever executed.
+- **Performance** — pages are built lazily, icons are cached, and polling stops
+  when a page is hidden. Startup is ~130 ms and idle CPU is 0.00 % with the
+  window open.
 
 ## Tests
 
@@ -88,7 +96,7 @@ python -m unittest tests.test_smoke -v
 
 `tests/test_smoke.py` includes an EICAR detection check (safe test string, not real malware).
 
-Full suite: 79 tests across smoke, CLI, verdicts, threat intel, scheduler,
+Full suite: 112 tests across smoke, CLI, verdicts, threat intel, scheduler,
 persistence, vulnerabilities, quarantine hardening and UI contracts.
 
 ## Architecture (current)

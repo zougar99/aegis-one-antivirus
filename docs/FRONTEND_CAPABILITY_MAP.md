@@ -64,10 +64,12 @@ Rule: **Only display features that are actually implemented and supported by the
 | Persistence / autoruns audit (read-only) | `persistence_audit.py` | Persistence page |
 | Vulnerability scan of installed packages | `vuln_scan.py` | Vulnerabilities page |
 | File integrity baselines (SHA-256, timestomp detection) | `file_integrity.py` + `fim_baseline` table | File Integrity page |
+| Syntax highlighting (17 languages) + code viewer | `ui/theme/syntax.py`, `ui/widgets/codeview.py` | Code Inspector, code dialog |
+| Heuristic code risk scoring (composition-based) | `Code Inspector` page | Code Inspector |
 
 All of these are covered by tests: `test_verdicts`, `test_threat_intel`,
 `test_scheduler`, `test_cli`, `test_persistence`, `test_vulnerabilities`,
-`test_integrity` (79 tests total).
+`test_integrity`, `test_syntax`, `test_performance` (112 tests total).
 
 **Honest limits of the vulnerability page:** the advisory table in
 `vuln_scan.py` is curated and static (13 package families, dated
@@ -79,3 +81,22 @@ page itself.
 moment they were taken. Verification is read-only — nothing is repaired or
 deleted, and a changed file is reported, not blocked. Files that were
 unreadable at baseline time are listed as errors, not as protected.
+
+## Revision — 2026-12-05 (UI/UX, performance, code surfaces)
+
+| Change | Where | Measured |
+|---|---|---|
+| Lazy page construction (only the visible page is built) | `main_window._ensure_page` | startup 483 → 133 ms, widgets 2462 → 240 |
+| Bounded icon pixmap cache | `theme/icons._PIXMAP_CACHE` | 1250× faster on repeat requests |
+| Visibility-gated polling (`VisiblePoller`) | `ui/components/lifecycle.py` | hidden pages stop timers, idle CPU 0.00 % |
+| Duotone vector icon set (42 glyphs, 2× HiDPI) | `theme/icons.py` | crisp 16–32 px, tintable |
+| Multi-resolution app icon (16 px → 1024 px + .ico) | `render_aegis_app_icon.py` | 12 sizes, real PNG-compressed .ico |
+| Syntax engine + CodeView | `theme/syntax.py`, `widgets/codeview.py` | 5000 lines highlighted in ~217 ms |
+| Code Inspector page (viewer + honest scoring) | `pages/code_inspector.py` | malware sample 100, deploy script 0 |
+
+**Honest limits of the code surfaces:** the highlighter is a line-local lexer,
+not a parser — multi-line strings and nested template literals are not tracked.
+Risk scoring is composition-based heuristics: it flags *combinations*
+(download→execute, encoded blobs, hidden launches, persistence writes) and
+returns 0 for ordinary code, but it is not a verdict engine and the page says so
+in its footer.

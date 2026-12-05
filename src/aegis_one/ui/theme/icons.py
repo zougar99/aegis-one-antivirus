@@ -1,22 +1,47 @@
-"""Vector icon engine for Aegis One.
+"""Vector icon engine for Aegis One — duotone, cached, resolution-independent.
 
-Why: the previous UI used text glyphs (●/○/≡/🛡) and one-off QPainter hacks,
-which rendered as tofu boxes on fonts without those glyphs and looked
-inconsistent. This module draws every icon from a small set of strokes on a
-24x24 grid, at any size and any colour, so the whole product shares one
-icon language (1.75px stroke, round caps).
+Design language
+---------------
+Every glyph is drawn on a 24-unit grid and composed of two layers:
+
+    fill   a soft accent wash at ~14% alpha under the shapes that read as
+           "solid" (shield faces, tiles, discs). It is what makes the set look
+           designed rather than merely drawn.
+    stroke 1.6-1.75 units, round caps and joins, optical sizes hinted per size
+           so 14px icons do not turn into grey mush.
+
+Why not an icon font or PNG set: fonts render as tofu on minimal systems and
+PNGs cannot tint. Drawing gives any colour, any size, and a crisp 2x HiDPI
+render for free.
+
+Caching
+-------
+Rendering a pixmap costs a QPainter + path work. A navigation pass used to
+re-rasterise the same ~6 icons dozens of times. `_PIXMAP_CACHE` is a bounded
+LRU keyed on (kind, colour, size, stroke, dpr); `clear_cache()` exists for the
+screenshot harness and tests.
 
 Usage:
     icon("shield", "#2DD4BF", 20)        -> QIcon
     pixmap("scan", T.TEXT, 18)           -> QPixmap
+    icon("pulse", T.DANGER, 16, filled=False)   -> stroke-only variant
 """
 
 from __future__ import annotations
+
+import math
+from collections import OrderedDict
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 
 _GRID = 24.0
+_CACHE_MAX = 384
+_PIXMAP_CACHE: "OrderedDict[tuple, QPixmap]" = OrderedDict()
+
+
+def clear_cache() -> None:
+    _PIXMAP_CACHE.clear()
 
 
 def _pen(color: QColor, width: float) -> QPen:
@@ -27,195 +52,268 @@ def _pen(color: QColor, width: float) -> QPen:
     return pen
 
 
-def _draw(kind: str, p: QPainter, s: float) -> None:
-    """Draw icon `kind` on a 24-unit grid scaled by `s` (s = size / 24)."""
-    def pt(x: float, y: float) -> QPointF:
-        return QPointF(x * s, y * s)
+def _wash(color: QColor, alpha: int = 36) -> QColor:
+    c = QColor(color)
+    c.setAlpha(alpha)
+    return c
 
-    def line(x1, y1, x2, y2):
-        p.drawLine(pt(x1, y1), pt(x2, y2))
 
-    def rect(x, y, w, h, r=0.0):
-        p.drawRoundedRect(QRectF(x * s, y * s, w * s, h * s), r * s, r * s)
+class _Ctx:
+    """Small drawing helper bound to one painter + scale."""
 
-    def ellipse(x, y, w, h):
-        p.drawEllipse(QRectF(x * s, y * s, w * s, h * s))
+    __slots__ = ("p", "s", "color", "filled")
 
-    def arc(x, y, w, h, start, span):
-        p.drawArc(QRectF(x * s, y * s, w * s, h * s), int(start * 16), int(span * 16))
+    def __init__(self, p: QPainter, s: float, color: QColor, filled: bool):
+        self.p, self.s, self.color, self.filled = p, s, color, filled
 
-    def poly(points, close=False):
-        path = QPainterPath(pt(*points[0]))
+    def pt(self, x, y) -> QPointF:
+        return QPointF(x * self.s, y * self.s)
+
+    def line(self, x1, y1, x2, y2) -> None:
+        self.p.drawLine(self.pt(x1, y1), self.pt(x2, y2))
+
+    def rect(self, x, y, w, h, r=0.0) -> None:
+        self.p.drawRoundedRect(QRectF(x * self.s, y * self.s, w * self.s, h * self.s), r * self.s, r * self.s)
+
+    def ellipse(self, x, y, w, h) -> None:
+        self.p.drawEllipse(QRectF(x * self.s, y * self.s, w * self.s, h * self.s))
+
+    def disc(self, x, y, w, h) -> None:
+        """Filled ellipse in the accent wash."""
+        self.p.setBrush(_wash(self.color, 44))
+        self.p.setPen(Qt.NoPen)
+        self.p.drawEllipse(QRectF(x * self.s, y * self.s, w * self.s, h * self.s))
+        self.p.setPen(_pen(self.color, 1.6 * self.s))
+        self.p.setBrush(Qt.NoBrush)
+
+    def arc(self, x, y, w, h, start, span) -> None:
+        self.p.drawArc(QRectF(x * self.s, y * self.s, w * self.s, h * self.s), int(start * 16), int(span * 16))
+
+    def path(self, points, close=False) -> QPainterPath:
+        pa = QPainterPath(self.pt(*points[0]))
         for x, y in points[1:]:
-            path.lineTo(pt(x, y))
+            pa.lineTo(self.pt(x, y))
         if close:
-            path.closeSubpath()
-        p.drawPath(path)
+            pa.closeSubpath()
+        return pa
+
+    def poly(self, points, close=False, fill=False) -> None:
+        pa = self.path(points, close)
+        if fill and self.filled:
+            self.p.fillPath(pa, _wash(self.color, 40))
+        self.p.drawPath(pa)
+
+    def dot(self, x, y, r=0.9) -> None:
+        self.p.setBrush(self.color)
+        self.p.setPen(Qt.NoPen)
+        self.p.drawEllipse(self.pt(x, y), r * self.s, r * self.s)
+        self.p.setBrush(Qt.NoBrush)
+        self.p.setPen(_pen(self.color, 1.6 * self.s))
+
+
+SHIELD = [(12, 2.4), (20.2, 5.9), (20.2, 12.1), (12, 21.6), (3.8, 12.1), (3.8, 5.9)]
+
+
+def _draw(kind: str, c: _Ctx) -> None:
+    p = c.p
 
     if kind == "shield":
-        poly([(12, 2.5), (20, 6), (20, 12), (12, 21.5), (4, 12), (4, 6)], close=True)
+        c.poly(SHIELD, close=True, fill=True)
     elif kind == "shield-check":
-        poly([(12, 2.5), (20, 6), (20, 12), (12, 21.5), (4, 12), (4, 6)], close=True)
-        poly([(8.5, 11.5), (11, 14), (15.5, 9.5)])
+        c.poly(SHIELD, close=True, fill=True)
+        c.poly([(8.3, 11.6), (10.9, 14.2), (15.8, 9.3)])
     elif kind == "shield-alert":
-        poly([(12, 2.5), (20, 6), (20, 12), (12, 21.5), (4, 12), (4, 6)], close=True)
-        line(12, 8, 12, 13)
-        p.drawPoint(pt(12, 16))
+        c.poly(SHIELD, close=True, fill=True)
+        c.line(12, 7.6, 12, 13.2)
+        c.dot(12, 16.4, 0.85)
     elif kind == "scan":
-        # viewfinder corners + magnifier
-        line(3, 8, 3, 4); line(3, 4, 7, 4)
-        line(17, 4, 21, 4); line(21, 4, 21, 8)
-        line(3, 16, 3, 20); line(3, 20, 7, 20)
-        ellipse(13.5, 13.5, 6.5, 6.5)
-        line(18.4, 18.4, 21, 21)
+        for a, b, d, e in ((3.2, 8, 3.2, 3.9), (6.9, 3.2, 3.2, 3.2),
+                           (15.1, 3.2, 20.8, 3.2), (20.8, 6.9, 20.8, 8),
+                           (3.2, 16, 3.2, 20.1), (3.2, 20.1, 6.9, 20.1),
+                           (17.1, 20.8, 20.8, 20.8), (20.8, 16, 20.8, 20.1)):
+            c.line(a, b, d, e)
+        c.disc(8.2, 8.2, 8.6, 8.6)
+        c.line(15.9, 15.9, 20.6, 20.6)
     elif kind == "pulse":
-        poly([(2, 12), (6, 12), (8.5, 5.5), (12.5, 18.5), (15, 12), (22, 12)])
+        c.poly([(2.2, 12.2), (6.2, 12.2), (8.7, 5.8), (12.4, 18.4), (15, 12.2), (21.8, 12.2)])
     elif kind == "threat":
-        poly([(12, 3), (21.5, 20), (2.5, 20)], close=True)
-        line(12, 9, 12, 14)
-        p.drawPoint(pt(12, 17))
+        c.poly([(12, 3), (21.4, 20), (2.6, 20)], close=True, fill=True)
+        c.line(12, 9, 12, 14)
+        c.dot(12, 16.9, 0.82)
     elif kind == "box":
-        poly([(3, 7), (12, 3), (21, 7), (21, 17), (12, 21), (3, 17)], close=True)
-        line(3, 7, 12, 11); line(21, 7, 12, 11); line(12, 11, 12, 21)
+        c.poly([(3, 7.2), (12, 2.9), (21, 7.2), (21, 16.8), (12, 21.1), (3, 16.8)], close=True)
+        c.line(3, 7.2, 12, 11.4)
+        c.line(21, 7.2, 12, 11.4)
+        c.line(12, 11.4, 12, 21.1)
     elif kind == "firewall":
-        rect(3, 3, 18, 18, 2)
-        line(3, 9, 21, 9); line(3, 15, 21, 15)
-        line(9, 3, 9, 9); line(15, 9, 15, 15); line(9, 15, 9, 21)
+        c.rect(3, 3.2, 18, 17.6, 2.4)
+        c.line(3, 9.1, 21, 9.1)
+        c.line(3, 15, 21, 15)
+        c.line(9, 3.2, 9, 9.1)
+        c.line(15, 9.1, 15, 15)
+        c.line(9, 15, 9, 20.8)
     elif kind == "network":
-        ellipse(2.5, 2.5, 5.5, 5.5)
-        ellipse(16, 2.5, 5.5, 5.5)
-        ellipse(9.25, 16, 5.5, 5.5)
-        line(7.5, 6, 10.5, 16); line(16.5, 6, 13.5, 16)
+        c.disc(2.6, 2.6, 5.6, 5.6)
+        c.disc(15.8, 2.6, 5.6, 5.6)
+        c.disc(9.2, 15.8, 5.6, 5.6)
+        c.line(7.6, 6, 10.6, 15.8)
+        c.line(16.4, 6, 13.4, 15.8)
     elif kind == "privacy":
-        rect(5, 10.5, 14, 10.5, 2.5)
-        arc(7.5, 3, 9, 13, 0, 180)
-        p.drawPoint(pt(12, 15.8))
+        c.rect(4.8, 10.4, 14.4, 10.4, 2.6)
+        c.arc(7.4, 3, 9.2, 13, 0, 180)
+        c.dot(12, 15.6, 1.0)
+        c.line(12, 15.6, 12, 17.8)
     elif kind == "health":
-        poly([(2, 13), (6, 13), (8.5, 7), (12, 18), (15, 11), (18, 13), (22, 13)])
-        line(2, 20, 22, 20)
+        c.poly([(2, 13), (6, 13), (8.5, 7.2), (12, 18.2), (15, 11.2), (18, 13), (22, 13)])
+        c.line(2, 20, 22, 20)
     elif kind == "calendar":
-        rect(3, 5, 18, 16, 2.5)
-        line(3, 10, 21, 10)
-        line(8, 2.5, 8, 6.5); line(16, 2.5, 16, 6.5)
-        p.drawPoint(pt(8, 14)); p.drawPoint(pt(12, 14)); p.drawPoint(pt(16, 14))
+        c.rect(3, 5, 18, 16, 2.6)
+        c.line(3, 10, 21, 10)
+        c.line(8, 2.6, 8, 6.4)
+        c.line(16, 2.6, 16, 6.4)
+        for x in (8, 12, 16):
+            c.dot(x, 14.2, 0.78)
+            c.dot(x, 17.4, 0.78)
     elif kind == "report":
-        rect(4, 2.5, 16, 19, 2.5)
-        line(8, 8, 16, 8); line(8, 12, 16, 12); line(8, 16, 13, 16)
+        c.poly([(5.5, 2.8), (18.5, 2.8), (18.5, 21.2), (5.5, 21.2)], close=True)
+        c.line(8.6, 13.6, 8.6, 17.4)
+        c.line(12, 10.4, 12, 17.4)
+        c.line(15.4, 7.2, 15.4, 17.4)
     elif kind == "bell":
-        poly([(6, 16.5), (6, 10), (18, 10), (18, 16.5)])
-        arc(6, 3.5, 12, 13, 0, 180)
-        line(10, 19.5, 14, 19.5)
+        c.poly([(6.2, 16.6), (6.2, 10.2), (17.8, 10.2), (17.8, 16.6)])
+        c.arc(6.2, 3.2, 11.6, 14, 0, 180)
+        c.line(9.7, 19.6, 14.3, 19.6)
     elif kind == "settings":
-        ellipse(9, 9, 6, 6)
+        c.ellipse(8.9, 8.9, 6.2, 6.2)
         for a in range(0, 360, 45):
-            import math
-            r1, r2 = 8.2, 11.0
-            cx = cy = 12
             rad = math.radians(a)
-            p.drawLine(
-                QPointF(cx + r1 * math.cos(rad), cy + r1 * math.sin(rad)),
-                QPointF(cx + r2 * math.cos(rad), cy + r2 * math.sin(rad)),
-            )
+            c.line(12 + 8.3 * math.cos(rad), 12 + 8.3 * math.sin(rad),
+                   12 + 11.1 * math.cos(rad), 12 + 11.1 * math.sin(rad))
     elif kind == "about":
-        ellipse(3, 3, 18, 18)
-        line(12, 11, 12, 16.5)
-        p.drawPoint(pt(12, 7.6))
+        c.disc(3.2, 3.2, 17.6, 17.6)
+        c.line(12, 11, 12, 16.6)
+        c.dot(12, 7.7, 0.95)
     elif kind == "search":
-        ellipse(4, 4, 12, 12)
-        line(16.5, 16.5, 21, 21)
+        c.disc(3.6, 3.6, 12.6, 12.6)
+        c.line(16.4, 16.4, 20.9, 20.9)
     elif kind == "refresh":
-        arc(3.5, 3.5, 17, 17, 40, 280)
-        poly([(19.5, 3.5), (20.5, 9.5), (14.8, 8.2)])
+        c.arc(3.6, 3.6, 16.8, 16.8, 40, 280)
+        c.poly([(19.6, 3.4), (20.4, 9.5), (14.7, 8.2)], close=True)
     elif kind == "download":
-        line(12, 3, 12, 15)
-        poly([(7, 10.5), (12, 15.5), (17, 10.5)])
-        poly([(4, 20.5), (20, 20.5)])
+        c.line(12, 3, 12, 15)
+        c.poly([(6.9, 10.4), (12, 15.6), (17.1, 10.4)])
+        c.poly([(4, 20.6), (20, 20.6)])
     elif kind == "trash":
-        line(3.5, 6.5, 20.5, 6.5)
-        poly([(9, 6.5), (9, 3.5), (15, 3.5), (15, 6.5)])
-        poly([(5.5, 6.5), (6.7, 20.5), (17.3, 20.5), (18.5, 6.5)])
-        line(10, 10, 10, 17); line(14, 10, 14, 17)
+        c.line(3.4, 6.5, 20.6, 6.5)
+        c.poly([(9, 6.5), (9, 3.4), (15, 3.4), (15, 6.5)])
+        c.poly([(5.6, 6.5), (6.8, 20.6), (17.2, 20.6), (18.4, 6.5)])
+        c.line(10, 10.2, 10, 17)
+        c.line(14, 10.2, 14, 17)
     elif kind == "restore":
-        arc(3.5, 3.5, 17, 17, 130, 280)
-        poly([(20, 3.5), (20.5, 9.6), (14.6, 8.4)])
+        c.arc(3.6, 3.6, 16.8, 16.8, 130, 280)
+        c.poly([(20, 3.4), (20.4, 9.6), (14.6, 8.3)], close=True)
     elif kind == "play":
-        poly([(7, 4), (19.5, 12), (7, 20)], close=True)
+        c.poly([(7.2, 3.9), (19.6, 12), (7.2, 20.1)], close=True, fill=True)
     elif kind == "stop":
-        rect(6.5, 6.5, 11, 11, 2.5)
+        c.rect(6.4, 6.4, 11.2, 11.2, 2.6)
     elif kind == "close":
-        line(6, 6, 18, 18); line(18, 6, 6, 18)
+        c.line(6, 6, 18, 18)
+        c.line(18, 6, 6, 18)
     elif kind == "check":
-        poly([(4.5, 12.5), (9.5, 17.5), (19.5, 6.5)])
+        c.poly([(4.4, 12.4), (9.5, 17.6), (19.6, 6.4)])
     elif kind == "chevron-right":
-        poly([(9.5, 5), (16.5, 12), (9.5, 19)])
+        c.poly([(9.5, 5), (16.5, 12), (9.5, 19)])
     elif kind == "chevron-down":
-        poly([(5, 9.5), (12, 16.5), (19, 9.5)])
+        c.poly([(5, 9.5), (12, 16.5), (19, 9.5)])
     elif kind == "chevron-left":
-        poly([(14.5, 5), (7.5, 12), (14.5, 19)])
+        c.poly([(14.5, 5), (7.5, 12), (14.5, 19)])
     elif kind == "plus":
-        line(12, 4.5, 12, 19.5); line(4.5, 12, 19.5, 12)
+        c.line(12, 4.5, 12, 19.5)
+        c.line(4.5, 12, 19.5, 12)
     elif kind == "menu":
-        line(4, 7, 20, 7); line(4, 12, 20, 12); line(4, 17, 20, 17)
+        c.line(4, 7, 20, 7)
+        c.line(4, 12, 20, 12)
+        c.line(4, 17, 20, 17)
     elif kind == "panel-collapse":
-        rect(3, 4, 18, 16, 2.5)
-        line(9.5, 4, 9.5, 20)
-        poly([(17.5, 9), (14.5, 12), (17.5, 15)])
+        c.rect(3, 4, 18, 16, 2.6)
+        c.line(9.5, 4, 9.5, 20)
+        c.poly([(17.4, 9), (14.4, 12), (17.4, 15)])
     elif kind == "file":
-        poly([(13.5, 2.5), (5.5, 2.5), (5.5, 21.5), (18.5, 21.5), (18.5, 7.5)], close=True)
-        poly([(13.5, 2.5), (13.5, 7.5), (18.5, 7.5)])
+        c.poly([(13.4, 2.6), (5.6, 2.6), (5.6, 21.4), (18.4, 21.4), (18.4, 7.6)], close=True)
+        c.poly([(13.4, 2.6), (13.4, 7.6), (18.4, 7.6)])
     elif kind == "folder":
-        poly([(3, 19.5), (3, 5.5), (9.5, 5.5), (11.5, 8), (21, 8), (21, 19.5)], close=True)
+        c.poly([(3, 19.6), (3, 5.4), (9.4, 5.4), (11.5, 8), (21, 8), (21, 19.6)], close=True, fill=True)
     elif kind == "cpu":
-        rect(6.5, 6.5, 11, 11, 2)
-        rect(9.75, 9.75, 4.5, 4.5, 1)
+        c.rect(6.6, 6.6, 10.8, 10.8, 2.2)
+        c.rect(9.9, 9.9, 4.2, 4.2, 1.0)
         for o in (9.5, 14.5):
-            line(o, 2.5, o, 6.5); line(o, 17.5, o, 21.5)
-            line(2.5, o, 6.5, o); line(17.5, o, 21.5, o)
+            c.line(o, 2.6, o, 6.6)
+            c.line(o, 17.4, o, 21.4)
+            c.line(2.6, o, 6.6, o)
+            c.line(17.4, o, 21.4, o)
     elif kind == "clock":
-        ellipse(3, 3, 18, 18)
-        poly([(12, 7), (12, 12.2), (15.8, 14.4)])
+        c.disc(3, 3, 18, 18)
+        c.poly([(12, 7), (12, 12.2), (15.8, 14.4)])
     elif kind == "zap":
-        poly([(13.5, 2), (5, 13.5), (11, 13.5), (10, 22), (19, 10), (13, 10)], close=True)
+        c.poly([(13.4, 2), (5, 13.4), (11, 13.4), (10, 22), (19, 10.2), (13, 10.2)], close=True, fill=True)
     elif kind == "logout":
-        poly([(9.5, 3.5), (4, 3.5), (4, 20.5), (9.5, 20.5)])
-        line(10.5, 12, 21, 12)
-        poly([(17, 8), (21, 12), (17, 16)])
+        c.poly([(9.5, 3.4), (4, 3.4), (4, 20.6), (9.5, 20.6)])
+        c.line(10.5, 12, 21, 12)
+        c.poly([(17, 8.2), (20.9, 12), (17, 15.8)])
     elif kind == "info":
-        ellipse(3, 3, 18, 18)
-        line(12, 11, 12, 17)
-        p.drawPoint(pt(12, 7.5))
+        c.disc(3.2, 3.2, 17.6, 17.6)
+        c.line(12, 11, 12, 17)
+        c.dot(12, 7.6, 0.95)
     elif kind == "sparkle":
-        poly([(12, 2.5), (14.2, 9.8), (21.5, 12), (14.2, 14.2), (12, 21.5), (9.8, 14.2), (2.5, 12), (9.8, 9.8)], close=True)
+        c.poly([(12, 2.6), (14.2, 9.8), (21.4, 12), (14.2, 14.2), (12, 21.4), (9.8, 14.2), (2.6, 12), (9.8, 9.8)], close=True, fill=True)
     elif kind == "globe":
-        ellipse(3, 3, 18, 18)
-        line(3, 12, 21, 12)
-        arc(8, 3, 8, 18, 90, 180)
-        arc(8, 3, 8, 18, 270, 180)
+        c.disc(3.2, 3.2, 17.6, 17.6)
+        c.line(3.2, 12, 20.8, 12)
+        c.arc(7.6, 3.2, 8.8, 17.6, 90, 180)
+        c.arc(7.6, 3.2, 8.8, 17.6, 270, 180)
     elif kind == "database":
-        ellipse(4, 2.5, 16, 5.5)
-        line(4, 5.2, 4, 18.8); line(20, 5.2, 20, 18.8)
-        arc(4, 8.5, 16, 5.5, 180, 180)
-        arc(4, 15.5, 16, 5.5, 180, 180)
+        c.ellipse(4, 2.6, 16, 5.4)
+        c.line(4, 5.3, 4, 18.7)
+        c.line(20, 5.3, 20, 18.7)
+        c.arc(4, 8.4, 16, 5.4, 180, 180)
+        c.arc(4, 15.6, 16, 5.4, 180, 180)
     elif kind == "lock":
-        rect(4.5, 10.5, 15, 11, 2.5)
-        arc(7.5, 3, 9, 14, 0, 180)
-        line(12, 14, 12, 18)
+        c.rect(4.5, 10.4, 15, 11.2, 2.7)
+        c.arc(7.4, 3, 9.2, 14.4, 0, 180)
+        c.line(12, 14, 12, 17.8)
     else:
-        ellipse(4, 4, 16, 16)
+        c.disc(4, 4, 16, 16)
 
 
 def pixmap(kind: str, color: str, size: int = 20, stroke: float = 1.75) -> QPixmap:
-    dpr = 2  # render at 2x for crisp HiDPI output, then tag the pixmap
+    key = (kind, color, int(size), round(float(stroke), 2))
+    hit = _PIXMAP_CACHE.get(key)
+    if hit is not None:
+        _PIXMAP_CACHE.move_to_end(key)
+        return hit
+
+    dpr = 2  # render at 2x for crisp HiDPI output
     pm = QPixmap(int(size * dpr), int(size * dpr))
     pm.fill(Qt.transparent)
     p = QPainter(pm)
     p.setRenderHint(QPainter.Antialiasing, True)
     p.setRenderHint(QPainter.SmoothPixmapTransform, True)
-    p.setPen(_pen(QColor(color), stroke * dpr))
+    # thin the stroke slightly at small optical sizes so glyphs stay open
+    optical = stroke * (0.94 if size <= 16 else 1.0)
+    p.setPen(_pen(QColor(color), optical * dpr))
     p.setBrush(Qt.NoBrush)
-    _draw(kind, p, (size * dpr) / _GRID)
+    # geometric icons (chevrons, plus, check) are built from straight segments;
+    # the wash would muddy them, so it is suppressed there
+    filled = kind not in {"chevron-right", "chevron-down", "chevron-left", "plus",
+                          "menu", "close", "check", "refresh", "restore", "download",
+                          "trash", "search", "panel-collapse", "logout", "settings"}
+    _draw(kind, _Ctx(p, (size * dpr) / _GRID, QColor(color), filled))
     p.end()
-    pm.setDevicePixelRatio(dpr)  # set AFTER painting: painter space stays in device px
+    pm.setDevicePixelRatio(dpr)
+
+    _PIXMAP_CACHE[key] = pm
+    if len(_PIXMAP_CACHE) > _CACHE_MAX:
+        _PIXMAP_CACHE.popitem(last=False)
     return pm
 
 
