@@ -88,6 +88,18 @@ Exit codes are stable: `0` clean, `1` threats found, `2` usage error, `3` scan e
   when a page is hidden. Startup is ~130 ms and idle CPU is 0.00 % with the
   window open.
 
+## Windows executable
+
+Prebuilt Windows builds are attached to the repository's **Releases**. To build
+one locally or trigger a release, see [BUILD_EXE.md](BUILD_EXE.md):
+
+```bash
+git tag v2.8.0 && git push origin v2.8.0   # builds + publishes via Actions
+```
+
+The build is unsigned, so SmartScreen will warn about an unknown publisher on
+first run. That warning is accurate — see BUILD_EXE.md.
+
 ## Tests
 
 ```powershell

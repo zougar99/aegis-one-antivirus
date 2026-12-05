@@ -1,0 +1,137 @@
+name: Build & Release
+
+# Produces a real Windows .exe and attaches it to a GitHub Release.
+#
+# Triggers:
+#   - pushing a tag like v2.8.0  -> builds and publishes a Release
+#   - manual run                -> build only (artifact download)
+#
+# Windows runners are used because a Windows executable must be linked on
+# Windows: PyInstaller embeds the Python runtime and the platform bootloader,
+# and cross-compiling from Linux is not supported upstream.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      onefile:
+        description: "Build a single .exe instead of the recommended folder build"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: Tests (gate)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install PySide6 psutil watchdog cryptography
+      - name: Run test suite
+        # The release job depends on this, so a broken build can never ship.
+        run: python -m unittest tests.test_smoke tests.test_cli tests.test_config_service tests.test_core_models tests.test_persistence tests.test_quarantine_hardening tests.test_scan_contract tests.test_scheduler tests.test_threat_intel tests.test_ui_smoke tests.test_verdicts tests.test_vulnerabilities tests.test_integrity tests.test_syntax tests.test_performance -v
+
+  build:
+    name: Build Windows executable
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install build deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install PySide6 psutil watchdog cryptography pyinstaller
+
+      - name: Build
+        shell: pwsh
+        env:
+          AEGIS_ONEFILE: ${{ (github.event.inputs.onefile == 'true') && '1' || '0' }}
+        run: >
+          pyinstaller aegis_one.spec --noconfirm --clean
+          --distpath dist --workpath build/pyi
+
+      - name: Verify the executable exists
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "dist/AegisOne/AegisOne.exe")) {
+            if (Test-Path "dist/AegisOne.exe") { Write-Host "one-file build"; exit 0 }
+            throw "Build produced no executable"
+          }
+          Get-Item "dist/AegisOne/AegisOne.exe" | Format-List Name,Length,VersionInfo
+
+      - name: Package (folder build -> zip)
+        shell: pwsh
+        run: |
+          if (Test-Path "dist/AegisOne/AegisOne.exe") {
+            Compress-Archive -Path "dist/AegisOne/*" -DestinationPath "dist/AegisOne-${{ github.ref_name }}-windows-x64.zip"
+          } else {
+            Copy-Item "dist/AegisOne.exe" "dist/AegisOne-${{ github.ref_name }}-windows-x64.exe"
+          }
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AegisOne-windows-x64
+          path: |
+            dist/*.zip
+            dist/*.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download built artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: AegisOne-windows-x64
+          path: dist
+
+      - name: Create release with the executable attached
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Aegis One ${{ github.ref_name }}"
+          draft: false
+          generate_release_notes: true
+          body: |
+            ## Aegis One ${{ github.ref_name }} — Windows x64
+
+            **Download the file below, unzip it, run `AegisOne.exe`.** No installer,
+            no admin rights needed.
+
+            ### What this build can do
+            - Signature + heuristic scanning (EICAR and known patterns), archive inspection
+            - Quarantine with AES-256-GCM at rest and SHA-256 verified restore
+            - Persistence / autorun audit, offline vulnerability scan, SHA-256 file integrity
+            - Code inspector: 19 languages with syntax highlighting, abused-API flagging
+            - Scheduled scans, local threat intel, JSON/CSV export, CLI
+
+            ### What it cannot do (stated honestly)
+            - No AI/deep-learning engines, no firewall control, no cloud reputation
+            - Real-time protection is a user-mode watchdog, not kernel/EDR
+            - **This build is not code-signed.** Windows SmartScreen will warn about an
+              unknown publisher on first run. That is expected for an unsigned build.
+
+            Aegis One does not replace Microsoft Defender and does not claim 100% protection.
+          files: |
+            dist/*.zip
+            dist/*.exe
